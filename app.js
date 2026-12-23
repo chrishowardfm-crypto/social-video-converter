@@ -1,0 +1,775 @@
+import { PLATFORMS, getFormatDimensions } from "./platforms.js";
+
+const MAX_FILE_BYTES = 500 * 1024 * 1024;
+const ALLOWED_EXTENSIONS = /\.(mp4|mov|webm|m4v|mkv|ogv|ogg)(?:$|[?#])/i;
+const state = {
+  file: null,
+  sourceUrl: null,
+  outputUrl: null,
+  platform: null,
+  format: null,
+  recorder: null,
+  rafId: null,
+  cancelled: false,
+  audioContext: null,
+  audioSource: null,
+  audioDestination: null,
+};
+
+const $ = (selector) => document.querySelector(selector);
+const elements = {
+  dropZone: $("#drop-zone"),
+  fileInput: $("#file-input"),
+  browseButton: $("#browse-button"),
+  urlForm: $("#url-form"),
+  urlInput: $("#video-url"),
+  importButton: $("#import-button"),
+  videoDetails: $("#video-details"),
+  sourcePreview: $("#source-preview"),
+  sourceName: $("#source-name"),
+  sourceMeta: $("#source-meta"),
+  platformList: $("#platform-list"),
+  formatSection: $("#format-section"),
+  formatTitle: $("#format-title"),
+  formatHint: $("#format-hint"),
+  formatList: $("#format-list"),
+  resolutionSelect: $("#resolution-select"),
+  codecSelect: $("#codec-select"),
+  convertButton: $("#convert-button"),
+  progressSection: $("#progress-section"),
+  progressLabel: $("#progress-label"),
+  progressTime: $("#progress-time"),
+  progressFill: $("#progress-fill"),
+  progressSubtext: $("#progress-subtext"),
+  renderPreview: $("#render-preview"),
+  cancelButton: $("#cancel-button"),
+  resultSection: $("#result-section"),
+  resultPreview: $("#result-preview"),
+  resultSummary: $("#result-summary"),
+  resultSize: $("#result-size"),
+  resultDimensions: $("#result-dimensions"),
+  resultFormat: $("#result-format"),
+  downloadButton: $("#download-button"),
+  errorMessage: $("#error-message"),
+};
+
+function showError(message) {
+  elements.errorMessage.textContent = message;
+  elements.errorMessage.classList.remove("hidden");
+}
+
+function clearError() {
+  elements.errorMessage.textContent = "";
+  elements.errorMessage.classList.add("hidden");
+}
+
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes)) return "Unknown size";
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function formatTime(seconds) {
+  if (!Number.isFinite(seconds)) return "0:00";
+  const whole = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+}
+
+function renderPlatforms() {
+  elements.platformList.innerHTML = PLATFORMS.map((platform) => `
+    <button class="platform-card" type="button" data-platform="${platform.id}" aria-pressed="false">
+      <span class="platform-icon ${platform.iconClass}" aria-hidden="true">${platform.icon}</span>
+      <span>${platform.name}</span>
+    </button>
+  `).join("");
+}
+
+function renderFormats() {
+  const platform = PLATFORMS.find((item) => item.id === state.platform);
+  if (!platform) {
+    elements.formatSection.classList.add("hidden");
+    return;
+  }
+  if (!state.format || !platform.formats.some((item) => item.id === state.format)) state.format = platform.formats[0].id;
+  const selectedFormat = platform.formats.find((item) => item.id === state.format);
+  elements.formatTitle.textContent = `${platform.name} format`;
+  elements.formatHint.textContent = platform.note;
+  elements.formatList.innerHTML = platform.formats.map((format) => `
+    <button class="format-card ${format.id === state.format ? "selected" : ""}" type="button" data-format="${format.id}" aria-pressed="${format.id === state.format}">
+      <span class="ratio-icon"><span style="width:${ratioIconSize(format).width}px;height:${ratioIconSize(format).height}px"></span></span>
+      <span class="format-copy"><strong>${format.name}</strong><small>${format.ratio} · ${format.width} × ${format.height}</small></span>
+      <span class="radio-dot" aria-hidden="true"></span>
+    </button>
+  `).join("");
+  renderResolutions(selectedFormat);
+  elements.formatSection.classList.remove("hidden");
+}
+
+function ratioIconSize(format) {
+  const ratio = format.width / format.height;
+  return ratio >= 1 ? { width: 22, height: Math.max(10, Math.round(22 / ratio)) } : { width: Math.max(10, Math.round(18 * ratio)), height: 18 };
+}
+
+function renderResolutions(format) {
+  const defaultResolution = format.resolutions.includes(1080) ? 1080 : format.resolutions[0];
+  const options = format.resolutions.map((size) => {
+    const label = format.resolutionAxis === "width" ? `${size}w` : size >= 2160 ? "4K" : `${size}p`;
+    const selected = size === defaultResolution;
+    return `<option value="${size}" ${selected ? "selected" : ""}>${label} · ${getFormatDimensions(format, size).width} × ${getFormatDimensions(format, size).height}</option>`;
+  });
+  elements.resolutionSelect.innerHTML = options.join("");
+}
+
+function supportedRecorderTypes() {
+  if (!window.MediaRecorder || typeof MediaRecorder.isTypeSupported !== "function") return [];
+  return [
+    { mime: "video/mp4;codecs=avc1.42E01E,mp4a.40.2", label: "MP4 · H.264" },
+    { mime: "video/mp4", label: "MP4 · browser codec" },
+    { mime: "video/webm;codecs=vp9,opus", label: "WebM · VP9" },
+    { mime: "video/webm;codecs=vp8,opus", label: "WebM · VP8" },
+  ].filter((type) => MediaRecorder.isTypeSupported(type.mime));
+}
+
+function setCodecOptions() {
+  const supported = supportedRecorderTypes();
+  elements.codecSelect.innerHTML = supported.map((type, index) =>
+    `<option value="${index}">${type.label}${index === 0 ? " · recommended" : ""}</option>`
+  ).join("");
+  if (!supported.length) {
+    elements.codecSelect.innerHTML = `<option value="">Not available</option>`;
+    elements.convertButton.disabled = true;
+    return;
+  }
+  elements.convertButton.disabled = !state.file || !state.platform;
+}
+
+function getSelectedRecorderType() {
+  return supportedRecorderTypes()[Number(elements.codecSelect.value)];
+}
+
+async function loadFile(file) {
+  clearError();
+  if (!file) return;
+  if (!file.type.startsWith("video/") && !ALLOWED_EXTENSIONS.test(file.name)) {
+    showError("That file doesn’t look like a supported video. Choose an MP4, MOV, WebM, M4V, MKV or Ogg video.");
+    return;
+  }
+  if (file.size > MAX_FILE_BYTES) {
+    showError("This file is larger than the 500 MB browser limit. Try a smaller export to avoid running out of device memory.");
+    return;
+  }
+  if (!file.size) {
+    showError("This video file is empty.");
+    return;
+  }
+  if (state.recorder) {
+    state.cancelled = true;
+    if (state.rafId) cancelAnimationFrame(state.rafId);
+    if (state.recorder.state === "recording") state.recorder.stop();
+    resetProcessingUI();
+  }
+  clearOutput();
+  cleanupSource();
+  state.file = file;
+  state.sourceUrl = URL.createObjectURL(file);
+  elements.sourcePreview.src = state.sourceUrl;
+  elements.sourceName.textContent = file.name;
+  elements.sourceMeta.textContent = "Reading video details…";
+  elements.videoDetails.classList.remove("hidden");
+  elements.formatSection.classList.add("hidden");
+  elements.resultSection.classList.add("hidden");
+  elements.progressSection.classList.add("hidden");
+  elements.sourcePreview.onloadedmetadata = () => {
+    const video = elements.sourcePreview;
+    if (!video.videoWidth || !video.videoHeight || !Number.isFinite(video.duration)) {
+      showError("This video’s metadata couldn’t be read. It may be damaged or encoded with an unsupported codec.");
+      return;
+    }
+    const seconds = formatTime(video.duration);
+    elements.sourceMeta.textContent = `${video.videoWidth} × ${video.videoHeight} · ${seconds} · ${formatBytes(file.size)}`;
+    if (state.platform) renderFormats();
+    setCodecOptions();
+  };
+  elements.sourcePreview.onerror = () => showError("Your browser can’t decode this video. Try an H.264 MP4 or WebM file in a current desktop browser.");
+  setCodecOptions();
+}
+
+function cleanupSource() {
+  elements.sourcePreview.pause();
+  elements.sourcePreview.removeAttribute("src");
+  elements.sourcePreview.load();
+  if (state.sourceUrl) URL.revokeObjectURL(state.sourceUrl);
+  state.sourceUrl = null;
+  state.file = null;
+}
+
+function choosePlatform(id) {
+  state.platform = id;
+  state.format = null;
+  for (const button of elements.platformList.querySelectorAll(".platform-card")) {
+    const selected = button.dataset.platform === id;
+    button.classList.toggle("selected", selected);
+    button.setAttribute("aria-pressed", String(selected));
+  }
+  renderFormats();
+  setCodecOptions();
+}
+
+async function importDirectUrl(rawUrl) {
+  clearError();
+  let url;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    showError("Enter a complete direct video URL, starting with https://.");
+    return;
+  }
+  if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) {
+    showError("Only public HTTP or HTTPS video URLs are supported. URLs with embedded credentials are not allowed.");
+    return;
+  }
+  if (isPrivateOrLocalHost(url.hostname)) {
+    showError("Local and private-network addresses aren’t accepted. Use a publicly accessible video URL.");
+    return;
+  }
+  if (!ALLOWED_EXTENSIONS.test(url.pathname) && !url.pathname.includes(".")) {
+    showError("This doesn’t look like a direct video file URL. Social post pages and stream URLs aren’t supported.");
+    return;
+  }
+  elements.importButton.disabled = true;
+  elements.importButton.setAttribute("aria-label", "Importing video");
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 45_000);
+  try {
+    const response = await fetch(url.href, { mode: "cors", credentials: "omit", redirect: "error", signal: controller.signal });
+    if (!response.ok) throw new Error(`The video host returned HTTP ${response.status}.`);
+    const type = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+    if (type && !type.startsWith("video/") && type !== "application/octet-stream" && type !== "binary/octet-stream") {
+      throw new Error("The link points to a web page or unsupported file, not a video.");
+    }
+    const declaredLength = Number(response.headers.get("content-length"));
+    if (declaredLength > MAX_FILE_BYTES) throw new Error("This link’s video is larger than the 500 MB browser limit.");
+    const reader = response.body?.getReader();
+    if (!reader) throw new Error("The browser couldn’t read this link. Try downloading the video and choosing it from your device.");
+    const chunks = [];
+    let received = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      received += value.byteLength;
+      if (received > MAX_FILE_BYTES) {
+        await reader.cancel();
+        throw new Error("This link’s video is larger than the 500 MB browser limit.");
+      }
+      chunks.push(value);
+    }
+    const file = new File(chunks, fileNameFromUrl(url) || "imported-video", { type: type || "video/mp4" });
+    await loadFile(file);
+    elements.urlInput.value = "";
+  } catch (error) {
+    if (error.name === "AbortError") {
+      showError("The link took too long to respond. Try a smaller file or download it to your device first.");
+    } else if (error instanceof TypeError) {
+      showError("This video host blocks browser access (CORS). Download the video if you’re authorized, then choose the file from your device.");
+    } else {
+      showError(error.message || "Couldn’t import that video URL.");
+    }
+  } finally {
+    clearTimeout(timeout);
+    elements.importButton.disabled = false;
+    elements.importButton.setAttribute("aria-label", "Import video URL");
+  }
+}
+
+function isPrivateOrLocalHost(hostname) {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return true;
+  if (host === "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:")) return true;
+  const parts = host.split(".");
+  if (parts.length !== 4 || !parts.every((part) => /^\d+$/.test(part) && Number(part) <= 255)) return false;
+  const [a, b] = parts.map(Number);
+  return a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || a === 0;
+}
+
+function fileNameFromUrl(url) {
+  const name = decodeURIComponent(url.pathname.split("/").pop() || "");
+  return name && ALLOWED_EXTENSIONS.test(name) ? name : "";
+}
+
+function createCanvasFrame(video, context, width, height) {
+  const sourceWidth = video.videoWidth;
+  const sourceHeight = video.videoHeight;
+  context.save();
+  context.clearRect(0, 0, width, height);
+  context.fillStyle = "#111";
+  context.fillRect(0, 0, width, height);
+
+  const sourceRatio = sourceWidth / sourceHeight;
+  const targetRatio = width / height;
+  if (Math.abs(sourceRatio - targetRatio) > 0.01) {
+    const backgroundScale = Math.max(width / sourceWidth, height / sourceHeight);
+    const backgroundWidth = sourceWidth * backgroundScale;
+    const backgroundHeight = sourceHeight * backgroundScale;
+    context.filter = "blur(24px) brightness(.66)";
+    context.drawImage(video, (width - backgroundWidth) / 2, (height - backgroundHeight) / 2, backgroundWidth, backgroundHeight);
+    context.filter = "none";
+  }
+
+  const foregroundScale = Math.min(width / sourceWidth, height / sourceHeight);
+  const foregroundWidth = sourceWidth * foregroundScale;
+  const foregroundHeight = sourceHeight * foregroundScale;
+  context.drawImage(video, (width - foregroundWidth) / 2, (height - foregroundHeight) / 2, foregroundWidth, foregroundHeight);
+  context.restore();
+}
+
+function makeCanvasFrame(video, context, width, height) {
+  createCanvasFrame(video, context, width, height);
+}
+
+async function finishRecorder(recorder, chunks, mimeType, width, height, platform, format, durationSeconds) {
+  if (state.cancelled) return;
+  if (!chunks.length) {
+    showError("The browser produced an empty video. Try another supported output format.");
+    resetProcessingUI();
+    return;
+  }
+  let blob = new Blob(chunks, { type: mimeType || "video/webm" });
+  if (!blob.size) {
+    showError("The browser produced an empty video. Try another supported output format.");
+    resetProcessingUI();
+    return;
+  }
+  if (blob.type.includes("webm") && Number.isFinite(durationSeconds)) {
+    blob = await webmWithDuration(blob, durationSeconds);
+  }
+  clearOutput();
+  state.outputUrl = URL.createObjectURL(blob);
+  elements.resultPreview.src = state.outputUrl;
+  elements.resultSize.textContent = formatBytes(blob.size);
+  elements.resultDimensions.textContent = `${width} × ${height} · ${format.ratio}`;
+  elements.resultFormat.textContent = formatLabel(blob.type);
+  elements.resultSummary.textContent = `${platform.name} · ${format.name}`;
+  const extension = blob.type.includes("mp4") ? "mp4" : "webm";
+  elements.downloadButton.href = state.outputUrl;
+  elements.downloadButton.download = `${safeFilename(state.file.name)}-${platform.id}-${format.id}.${extension}`;
+  elements.progressSection.classList.add("hidden");
+  elements.resultSection.classList.remove("hidden");
+  elements.renderPreview.pause();
+  elements.renderPreview.removeAttribute("src");
+  elements.renderPreview.load();
+  state.recorder = null;
+  state.rafId = null;
+}
+
+async function webmWithDuration(blob, durationSeconds) {
+  const prefix = new Uint8Array(await blob.slice(0, Math.min(blob.size, 4 * 1024 * 1024)).arrayBuffer());
+  const readVint = (offset, isId = false) => {
+    if (offset >= prefix.length) return null;
+    const first = prefix[offset];
+    let mask = 0x80;
+    let length = 1;
+    while (length <= 8 && !(first & mask)) {
+      mask >>= 1;
+      length++;
+    }
+    if (length > 8 || offset + length > prefix.length) return null;
+    let value = isId ? first : first & (mask - 1);
+    for (let index = 1; index < length; index++) value = value * 256 + prefix[offset + index];
+    const unknown = !isId && value === 2 ** (7 * length) - 1;
+    return { length, value, unknown };
+  };
+  const readElement = (offset, limit) => {
+    const id = readVint(offset, true);
+    if (!id) return null;
+    const size = readVint(offset + id.length);
+    if (!size) return null;
+    const dataStart = offset + id.length + size.length;
+    const dataEnd = size.unknown ? limit : dataStart + size.value;
+    if (dataEnd > limit || dataEnd > prefix.length) return null;
+    return { id: id.value, start: offset, sizeStart: offset + id.length, size, dataStart, dataEnd };
+  };
+  const encodeSize = (value, length) => {
+    const max = 2 ** (7 * length) - 1;
+    if (value < 0 || value >= max) return null;
+    const bytes = new Uint8Array(length);
+    let remaining = value;
+    for (let index = length - 1; index >= 0; index--) {
+      bytes[index] = remaining & 0xff;
+      remaining = Math.floor(remaining / 256);
+    }
+    bytes[0] |= 1 << (8 - length);
+    return bytes;
+  };
+
+  let offset = 0;
+  let segment = null;
+  while (offset < prefix.length) {
+    const element = readElement(offset, prefix.length);
+    if (!element) break;
+    if (element.id === 0x18538067) {
+      segment = element;
+      break;
+    }
+    offset = element.dataEnd;
+  }
+  if (!segment) return blob;
+
+  let info = null;
+  offset = segment.dataStart;
+  const segmentLimit = segment.size.unknown ? prefix.length : segment.dataEnd;
+  while (offset < segmentLimit) {
+    const element = readElement(offset, segmentLimit);
+    if (!element) break;
+    if (element.id === 0x1549a966) {
+      info = element;
+      break;
+    }
+    if (element.size.unknown) break;
+    offset = element.dataEnd;
+  }
+  if (!info) return blob;
+
+  const infoPayload = prefix.slice(info.dataStart, info.dataEnd);
+  let timecodeScale = 1_000_000;
+  let durationStart = -1;
+  let durationEnd = -1;
+  offset = 0;
+  while (offset < infoPayload.length) {
+    const id = readVintIn(infoPayload, offset, true);
+    const size = id && readVintIn(infoPayload, offset + id.length);
+    if (!id || !size || size.unknown) break;
+    const dataStart = offset + id.length + size.length;
+    const end = dataStart + size.value;
+    if (end > infoPayload.length) break;
+    if (id.value === 0x2ad7b1 && size.value <= 8) {
+      let scale = 0n;
+      for (let index = dataStart; index < end; index++) scale = (scale << 8n) | BigInt(infoPayload[index]);
+      if (scale > 0n) timecodeScale = Number(scale);
+    }
+    if (id.value === 0x4489) {
+      durationStart = offset;
+      durationEnd = end;
+    }
+    offset = end;
+  }
+  const durationElement = new Uint8Array(11);
+  durationElement.set([0x44, 0x89, 0x88]);
+  durationElement.set(encodeFloat64(durationSeconds * (1_000_000_000 / timecodeScale)), 3);
+  let payloadBytes;
+  if (durationStart >= 0) {
+    payloadBytes = new Uint8Array(infoPayload.length - (durationEnd - durationStart) + durationElement.length);
+    payloadBytes.set(infoPayload.slice(0, durationStart));
+    payloadBytes.set(durationElement, durationStart);
+    payloadBytes.set(infoPayload.slice(durationEnd), durationStart + durationElement.length);
+  } else {
+    payloadBytes = new Uint8Array(infoPayload.length + durationElement.length);
+    payloadBytes.set(infoPayload);
+    payloadBytes.set(durationElement, infoPayload.length);
+  }
+  const infoSize = encodeSize(payloadBytes.length, info.size.length);
+  if (!infoSize) return blob;
+  const infoId = prefix.slice(info.start, info.sizeStart);
+  const rebuiltInfo = new Blob([infoId, infoSize, payloadBytes]);
+  const delta = rebuiltInfo.size - (info.dataEnd - info.start);
+  const parts = [];
+  if (segment.size.unknown) {
+    parts.push(blob.slice(0, info.start), rebuiltInfo, blob.slice(info.dataEnd));
+  } else {
+    const segmentSize = encodeSize(segment.size.value + delta, segment.size.length);
+    if (!segmentSize) return blob;
+    parts.push(
+      blob.slice(0, segment.sizeStart),
+      segmentSize,
+      blob.slice(segment.sizeStart + segment.size.length, info.start),
+      rebuiltInfo,
+      blob.slice(info.dataEnd),
+    );
+  }
+  return new Blob(parts, { type: blob.type });
+}
+
+function readVintIn(bytes, offset, isId = false) {
+  if (offset >= bytes.length) return null;
+  const first = bytes[offset];
+  let mask = 0x80;
+  let length = 1;
+  while (length <= 8 && !(first & mask)) {
+    mask >>= 1;
+    length++;
+  }
+  if (length > 8 || offset + length > bytes.length) return null;
+  let value = isId ? first : first & (mask - 1);
+  for (let index = 1; index < length; index++) value = value * 256 + bytes[offset + index];
+  const unknown = !isId && value === 2 ** (7 * length) - 1;
+  return { length, value, unknown };
+}
+
+function encodeFloat64(value) {
+  const bytes = new Uint8Array(8);
+  new DataView(bytes.buffer).setFloat64(0, value, false);
+  return bytes;
+}
+
+function formatLabel(mime) {
+  if (mime.includes("mp4")) return mime.includes("avc1") ? "MP4 · H.264" : "MP4 · browser codec";
+  if (mime.includes("vp9")) return "WebM · VP9";
+  if (mime.includes("vp8")) return "WebM · VP8";
+  return "WebM · browser codec";
+}
+
+function safeFilename(filename) {
+  return filename.replace(/\.[^.]+$/, "").replace(/[^a-z0-9_-]+/gi, "-").replace(/^-|-$/g, "").slice(0, 60) || "video";
+}
+
+function clearOutput() {
+  if (state.outputUrl) URL.revokeObjectURL(state.outputUrl);
+  state.outputUrl = null;
+  elements.resultPreview.removeAttribute("src");
+  elements.resultPreview.load();
+}
+
+function resetProcessingUI() {
+  elements.progressSection.classList.add("hidden");
+  elements.convertButton.disabled = !state.file || !state.platform;
+  elements.renderPreview.pause();
+  elements.renderPreview.removeAttribute("src");
+  elements.renderPreview.load();
+  state.recorder = null;
+  state.rafId = null;
+}
+
+async function convertVideo() {
+  clearError();
+  const platform = PLATFORMS.find((item) => item.id === state.platform);
+  const format = platform?.formats.find((item) => item.id === state.format);
+  const selectedType = getSelectedRecorderType();
+  if (!state.file || !platform || !format || !selectedType) {
+    showError("Choose a video, platform, and format supported by this browser first.");
+    return;
+  }
+  if (elements.sourcePreview.readyState < 2) {
+    showError("The video is still loading. Wait for its details before converting.");
+    return;
+  }
+  const resolution = Number(elements.resolutionSelect.value);
+  const { width, height } = getFormatDimensions(format, resolution);
+  if (width * height > 3840 * 2160) {
+    showError("That output size is too large for this browser converter. Choose a lower resolution.");
+    return;
+  }
+  if (!window.AudioContext && !elements.renderPreview.captureStream && !elements.renderPreview.mozCaptureStream) {
+    showError("This browser can’t capture video audio. Try a recent version of Chrome, Edge, or Firefox.");
+    return;
+  }
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d", { alpha: false });
+  if (!context) {
+    showError("Your browser couldn’t create a video rendering surface.");
+    return;
+  }
+  const video = elements.renderPreview;
+  video.pause();
+  video.src = state.sourceUrl;
+  video.load();
+  video.muted = false;
+  video.playsInline = true;
+  let canvasStream;
+  let capture = null;
+  let audioContext = null;
+  try {
+    canvasStream = canvas.captureStream(30);
+    if (window.AudioContext) {
+      audioContext = state.audioContext || new AudioContext();
+      state.audioContext = audioContext;
+      if (!state.audioSource) state.audioSource = audioContext.createMediaElementSource(video);
+      state.audioSource.disconnect();
+      const destination = audioContext.createMediaStreamDestination();
+      state.audioDestination = destination;
+      state.audioSource.connect(destination);
+      for (const track of destination.stream.getAudioTracks()) canvasStream.addTrack(track);
+    } else {
+      capture = video.captureStream ? video.captureStream() : video.mozCaptureStream();
+      for (const track of capture.getAudioTracks()) canvasStream.addTrack(track);
+    }
+    if (!canvasStream.getVideoTracks().length) {
+      throw new Error("Your browser couldn’t capture the converted frames.");
+    }
+
+    await audioContext?.resume();
+    const recorder = new MediaRecorder(canvasStream, {
+      mimeType: selectedType.mime,
+      videoBitsPerSecond: Math.min(35_000_000, Math.max(2_500_000, Math.round(width * height * 0.004))),
+      audioBitsPerSecond: 192_000,
+    });
+    const chunks = [];
+    state.recorder = recorder;
+    state.cancelled = false;
+    elements.convertButton.disabled = true;
+    elements.formatSection.classList.add("hidden");
+    elements.resultSection.classList.add("hidden");
+    elements.progressSection.classList.remove("hidden");
+    elements.progressLabel.textContent = "Rendering your video";
+    elements.progressSubtext.textContent = `Rendering ${width} × ${height} frames on this device`;
+    elements.progressFill.style.width = "0%";
+    recorder.ondataavailable = (event) => {
+      if (event.data.size) chunks.push(event.data);
+    };
+    recorder.onerror = () => {
+      state.cancelled = true;
+      if (state.rafId) cancelAnimationFrame(state.rafId);
+      canvasStream.getTracks().forEach((track) => track.stop());
+      capture?.getTracks().forEach((track) => track.stop());
+      state.audioSource?.disconnect();
+      state.audioDestination = null;
+      showError("Video encoding stopped unexpectedly. Try a lower resolution or another output format.");
+      resetProcessingUI();
+    };
+    recorder.onstop = () => {
+      canvasStream.getTracks().forEach((track) => track.stop());
+      capture?.getTracks().forEach((track) => track.stop());
+      state.audioSource?.disconnect();
+      state.audioDestination = null;
+      void finishRecorder(recorder, chunks, recorder.mimeType, width, height, platform, format, video.duration)
+        .catch((error) => {
+          showError(error.message || "Couldn’t finalize the converted video.");
+          resetProcessingUI();
+        });
+    };
+    const draw = () => {
+      if (state.cancelled || recorder.state !== "recording") return;
+      makeCanvasFrame(video, context, width, height);
+      const progress = video.duration ? Math.min(100, (video.currentTime / video.duration) * 100) : 0;
+      elements.progressFill.style.width = `${progress}%`;
+      elements.progressTime.textContent = `${formatTime(video.currentTime)} / ${formatTime(video.duration)}`;
+      state.rafId = requestAnimationFrame(draw);
+    };
+    await new Promise((resolve, reject) => {
+      if (video.readyState >= 2) return resolve();
+      video.addEventListener("loadeddata", resolve, { once: true });
+      video.addEventListener("error", () => reject(new Error("The video could not be decoded for conversion.")), { once: true });
+    });
+    video.currentTime = 0;
+    makeCanvasFrame(video, context, width, height);
+    recorder.start(1000);
+    state.rafId = requestAnimationFrame(draw);
+    try {
+      await video.play();
+    } catch (error) {
+      if (recorder.state === "recording") recorder.stop();
+      throw new Error(`Playback could not start: ${error.message}`);
+    }
+    video.onended = () => {
+      if (recorder.state === "recording") {
+        elements.progressFill.style.width = "100%";
+        elements.progressTime.textContent = `${formatTime(video.duration)} / ${formatTime(video.duration)}`;
+        elements.progressLabel.textContent = "Finishing the file…";
+        recorder.stop();
+      }
+    };
+  } catch (error) {
+    const wasCancelled = state.cancelled;
+    state.cancelled = true;
+    if (state.rafId) cancelAnimationFrame(state.rafId);
+    if (state.recorder?.state === "recording") state.recorder.stop();
+    canvasStream?.getTracks().forEach((track) => track.stop());
+    capture?.getTracks().forEach((track) => track.stop());
+    state.audioSource?.disconnect();
+    state.audioDestination = null;
+    if (!wasCancelled) showError(error.message || "This browser couldn’t start video conversion. Try Chrome, Edge, or Firefox.");
+    resetProcessingUI();
+  }
+}
+
+function cancelConversion() {
+  state.cancelled = true;
+  if (state.rafId) cancelAnimationFrame(state.rafId);
+  if (state.recorder?.state === "recording") state.recorder.stop();
+  cleanupSource();
+  clearOutput();
+  resetProcessingUI();
+  elements.videoDetails.classList.add("hidden");
+  elements.platformList.querySelectorAll(".platform-card").forEach((button) => {
+    button.classList.remove("selected");
+    button.setAttribute("aria-pressed", "false");
+  });
+  state.platform = null;
+  state.format = null;
+  elements.formatSection.classList.add("hidden");
+  clearError();
+}
+
+function resetAll() {
+  cancelConversion();
+  elements.progressSection.classList.add("hidden");
+  elements.resultSection.classList.add("hidden");
+  elements.fileInput.value = "";
+  elements.urlInput.value = "";
+  elements.convertButton.disabled = true;
+}
+
+function setupEvents() {
+  elements.browseButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    elements.fileInput.click();
+  });
+  elements.dropZone.addEventListener("click", (event) => {
+    if (event.target.closest("button")) return;
+    elements.fileInput.click();
+  });
+  elements.dropZone.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      elements.fileInput.click();
+    }
+  });
+  elements.fileInput.addEventListener("change", () => loadFile(elements.fileInput.files?.[0]));
+  for (const eventName of ["dragenter", "dragover"]) {
+    elements.dropZone.addEventListener(eventName, (event) => {
+      event.preventDefault();
+      elements.dropZone.classList.add("dragging");
+    });
+  }
+  for (const eventName of ["dragleave", "drop"]) {
+    elements.dropZone.addEventListener(eventName, (event) => {
+      event.preventDefault();
+      elements.dropZone.classList.remove("dragging");
+    });
+  }
+  elements.dropZone.addEventListener("drop", (event) => {
+    const file = [...(event.dataTransfer?.files || [])].find((candidate) => candidate.type.startsWith("video/") || ALLOWED_EXTENSIONS.test(candidate.name));
+    if (!file) showError("Drop a supported video file to get started.");
+    else loadFile(file);
+  });
+  elements.urlForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (elements.urlInput.value.trim()) importDirectUrl(elements.urlInput.value.trim());
+  });
+  elements.platformList.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-platform]");
+    if (!button) return;
+    choosePlatform(button.dataset.platform);
+  });
+  elements.formatList.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-format]");
+    if (!button) return;
+    state.format = button.dataset.format;
+    renderFormats();
+  });
+  elements.codecSelect.addEventListener("change", () => {
+    elements.convertButton.disabled = !state.file || !state.platform || !getSelectedRecorderType();
+  });
+  elements.convertButton.addEventListener("click", convertVideo);
+  elements.cancelButton.addEventListener("click", cancelConversion);
+  $("#remove-source").addEventListener("click", resetAll);
+  $("#again-button").addEventListener("click", resetAll);
+  $("#privacy-button").addEventListener("click", () => $("#privacy-dialog").showModal());
+  $("#close-privacy").addEventListener("click", () => $("#privacy-dialog").close());
+  $("#privacy-done").addEventListener("click", () => $("#privacy-dialog").close());
+}
+
+renderPlatforms();
+setCodecOptions();
+setupEvents();

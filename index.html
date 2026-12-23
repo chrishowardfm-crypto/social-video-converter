@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f8f8fc" />
+    <meta name="description" content="Resize a video for social platforms in your browser. No account, watermark, or upload to a conversion server." />
+    <title>reframe — social video, made simple</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./styles.css?v=2" />
+    <script type="module" src="./app.js?v=3"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Reframe home">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span>reframe<span class="brand-period">.</span></span>
+      </a>
+      <div class="topbar-note"><span class="privacy-dot"></span>Your video stays on your device</div>
+    </header>
+
+    <main>
+      <section class="intro">
+        <div class="eyebrow"><span class="eyebrow-line"></span>THE RIGHT FRAME, EVERYWHERE</div>
+        <h1>One video.<br /><span>Everywhere it goes.</span></h1>
+        <p>Resize for your next post in a few clicks. Your video is processed right here in your browser — no account, watermark, or upload.</p>
+        <div class="trust-row">
+          <span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.2 8.1 13 15 6.8"/></svg>No sign-up</span>
+          <span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.2 8.1 13 15 6.8"/></svg>No watermark</span>
+          <span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.2 8.1 13 15 6.8"/></svg>Private by design</span>
+        </div>
+      </section>
+
+      <section class="workspace" aria-label="Video converter">
+        <div class="step-heading">
+          <span class="step-number">01</span>
+          <div><h2>Start with a video</h2><p>Choose a file or paste a direct video link</p></div>
+        </div>
+        <div class="source-grid">
+          <div id="drop-zone" class="drop-zone" tabindex="0" role="button" aria-label="Choose a video or drop it here">
+            <input id="file-input" type="file" accept="video/*,.mp4,.mov,.webm,.m4v,.mkv" hidden />
+            <div class="upload-icon"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 21V5m0 0-6 6m6-6 6 6M6 20v6h20v-6"/></svg></div>
+            <div class="drop-title">Drop your video here</div>
+            <div class="drop-subtitle">or <button id="browse-button" class="text-button" type="button">browse files</button></div>
+            <div class="drop-meta">MP4, MOV, WebM and more <span>·</span> up to 500 MB</div>
+          </div>
+          <div class="url-box">
+            <div class="url-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.7 1.7"/><path d="M14 10.5a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 19.2l1.7-1.7"/></svg></div>
+            <h3>Have a direct link?</h3>
+            <p>Use a public video file URL that allows browser access.</p>
+            <form id="url-form" class="url-form">
+              <label class="sr-only" for="video-url">Direct video URL</label>
+              <input id="video-url" type="url" inputmode="url" placeholder="https://example.com/video.mp4" autocomplete="url" />
+              <button id="import-button" class="icon-button" type="submit" aria-label="Import video URL"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+            </form>
+            <div class="url-footnote">Social post links and protected videos aren’t supported.</div>
+          </div>
+        </div>
+
+        <div id="video-details" class="video-details hidden">
+          <div class="source-thumb"><video id="source-preview" muted playsinline preload="metadata"></video><span class="play-badge">▶</span></div>
+          <div class="source-info"><strong id="source-name">video.mp4</strong><span id="source-meta">Analyzing video…</span></div>
+          <button id="remove-source" class="quiet-button" type="button" aria-label="Remove video">Remove</button>
+        </div>
+
+        <div class="divider"></div>
+        <div class="step-heading step-heading-platform">
+          <span class="step-number">02</span>
+          <div><h2>Where are you posting?</h2><p>Pick a platform to find the right shape</p></div>
+        </div>
+        <div id="platform-list" class="platform-list" role="group" aria-label="Select destination platform"></div>
+
+        <div id="format-section" class="format-section hidden">
+          <div class="format-heading"><div><h3 id="format-title">Choose a format</h3><span id="format-hint">Recommended dimensions for your post</span></div><span class="recommended-pill">RECOMMENDED</span></div>
+          <div id="format-list" class="format-list" role="group" aria-label="Select destination format"></div>
+          <div class="options-row">
+            <label class="option-field"><span>Resolution</span><select id="resolution-select" aria-label="Output resolution"></select></label>
+            <label class="option-field"><span>Output</span><select id="codec-select" aria-label="Output format"></select></label>
+          </div>
+          <div class="framing-note"><span class="sparkle">✳</span><span><strong>Keep the whole picture.</strong> When aspect ratios differ, Reframe uses a soft background fill instead of cutting off the edges.</span></div>
+          <button id="convert-button" class="convert-button" type="button" disabled>
+            <span>Make my video</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+          </button>
+          <p class="button-footnote">Conversion happens on this device. Keep this tab open while it renders.</p>
+        </div>
+
+        <div id="progress-section" class="progress-section hidden" aria-live="polite">
+          <div class="progress-top"><div><span class="live-dot"></span><strong id="progress-label">Preparing your video…</strong></div><span id="progress-time">0:00 / 0:00</span></div>
+          <div class="progress-track"><div id="progress-fill" class="progress-fill"></div></div>
+          <div class="progress-subtext" id="progress-subtext">Rendering frames in real time</div>
+          <video id="render-preview" class="render-preview" muted playsinline></video>
+          <button id="cancel-button" class="quiet-button cancel-button" type="button">Cancel</button>
+        </div>
+
+        <div id="result-section" class="result-section hidden" aria-live="polite">
+          <div class="result-title"><span class="success-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4L19 7"/></svg></span><div><h2>Your video is ready</h2><p id="result-summary">Made for your next post.</p></div></div>
+          <video id="result-preview" controls playsinline></video>
+          <div class="result-meta">
+            <div><span>SIZE</span><strong id="result-size">—</strong></div>
+            <div><span>FRAME</span><strong id="result-dimensions">—</strong></div>
+            <div><span>FORMAT</span><strong id="result-format">—</strong></div>
+          </div>
+          <div class="result-actions"><a id="download-button" class="download-button" href="#" download><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 18v2h14v-2"/></svg>Download video</a><button id="again-button" class="again-button" type="button">Start over</button></div>
+        </div>
+
+        <div id="error-message" class="error-message hidden" role="alert"></div>
+      </section>
+
+      <section class="how-it-works">
+        <div class="how-item"><span class="how-number">01</span><strong>Add a video</strong><p>Pick a file from your device or import a direct link.</p></div>
+        <div class="how-item"><span class="how-number">02</span><strong>Choose your post</strong><p>We’ll size it to a platform’s recommended frame.</p></div>
+        <div class="how-item"><span class="how-number">03</span><strong>Download & share</strong><p>Preview your converted video, then save it.</p></div>
+      </section>
+    </main>
+
+    <footer>
+      <a class="brand footer-brand" href="#"><span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span><span>reframe<span class="brand-period">.</span></span></a>
+      <span>Made for the next place your video goes.</span>
+      <button id="privacy-button" class="footer-link" type="button">Privacy & limits</button>
+    </footer>
+    <dialog id="privacy-dialog" class="privacy-dialog">
+      <button id="close-privacy" class="dialog-close" type="button" aria-label="Close">×</button>
+      <div class="eyebrow"><span class="eyebrow-line"></span>PRIVACY & LIMITS</div>
+      <h2>Your video stays yours.</h2>
+      <p>Reframe runs conversion locally in your browser. Your selected file is not sent to a Reframe server. If you import a link, your browser fetches that URL directly; the host must allow cross-origin access.</p>
+      <p>Conversion uses your device’s video decoder and recorder, so speed, supported codecs, audio capture and maximum practical resolution vary by browser and hardware. Keep this tab open until the download is ready. Large or unusual files may fail on lower-memory devices.</p>
+      <p>Link import is only for direct, publicly accessible video files. YouTube, TikTok, Instagram and other social post links, private content, DRM-protected media and paywalled sources are not supported. Never paste a link you aren’t authorized to use.</p>
+      <button id="privacy-done" class="convert-button dialog-done" type="button">Got it</button>
+    </dialog>
+  </body>
+</html>
