@@ -7,10 +7,10 @@ export function selectSubjectCandidate(candidates, previous) {
 
 function score(candidate, previous) {
   const area = Math.max(0, candidate.area || 0);
-  if (!previous) return Math.sqrt(area);
+  if (!previous) return Math.pow(area, 0.35);
   const distance = Math.hypot(candidate.x - previous.x, candidate.y - previous.y);
   const continuity = Math.max(0.12, 1 - distance * 1.8);
-  return Math.sqrt(area) * (0.45 + 0.55 * continuity);
+  return Math.pow(area, 0.35) * (0.15 + 0.85 * continuity);
 }
 
 export function smoothSubjectTrack(points) {
