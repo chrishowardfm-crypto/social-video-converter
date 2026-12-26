@@ -470,8 +470,15 @@ async function analyzeMainSubject(jobId) {
         const time = Math.min(duration - 0.02, (duration * index) / count);
         if (Math.abs(video.currentTime - time) > 0.03) {
           await new Promise((resolve, reject) => {
-            const done = () => { video.removeEventListener("error", fail); resolve(); };
-            const fail = () => { video.removeEventListener("seeked", done); reject(new Error("Could not inspect video frame")); };
+            const cleanup = () => {
+              video.removeEventListener("seeked", done);
+              video.removeEventListener("error", fail);
+              if (rejectPending === cancelSeek) rejectPending = null;
+            };
+            const done = () => { cleanup(); resolve(); };
+            const fail = () => { cleanup(); reject(new Error("Could not inspect video frame")); };
+            const cancelSeek = (reason) => { cleanup(); reject(reason); };
+            rejectPending = cancelSeek;
             video.addEventListener("seeked", done, { once: true });
             video.addEventListener("error", fail, { once: true });
             video.currentTime = time;
