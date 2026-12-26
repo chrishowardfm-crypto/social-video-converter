@@ -4,7 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#f8f8fc" />
-    <meta name="description" content="Resize a video for social platforms in your browser. No account, watermark, or upload to a conversion server." />
+    <meta name="description" content="Resize videos for social platforms with private browser processing or optional fast FFmpeg conversion." />
+    <meta name="reframe-api-base" content="" />
     <title>reframe — social video, made simple</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./styles.css?v=2" />
@@ -16,14 +17,14 @@
         <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
         <span>reframe<span class="brand-period">.</span></span>
       </a>
-      <div class="topbar-note"><span class="privacy-dot"></span>Your video stays on your device</div>
+      <div class="topbar-note"><span class="privacy-dot"></span>Private browser processing</div>
     </header>
 
     <main>
       <section class="intro">
         <div class="eyebrow"><span class="eyebrow-line"></span>THE RIGHT FRAME, EVERYWHERE</div>
         <h1>One video.<br /><span>Everywhere it goes.</span></h1>
-        <p>Resize for your next post in a few clicks. Your video is processed right here in your browser — no account, watermark, or upload.</p>
+        <p>Resize for your next post in a few clicks. Use browser-only processing or connect the optional FFmpeg service for faster exports.</p>
         <div class="trust-row">
           <span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.2 8.1 13 15 6.8"/></svg>No sign-up</span>
           <span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.2 8.1 13 15 6.8"/></svg>No watermark</span>
@@ -81,7 +82,7 @@
           <button id="convert-button" class="convert-button" type="button" disabled>
             <span>Make my video</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
           </button>
-          <p class="button-footnote">Conversion happens on this device. Keep this tab open while it renders.</p>
+          <p class="button-footnote">Keep this tab open while your video is being converted.</p>
         </div>
 
         <div id="progress-section" class="progress-section hidden" aria-live="polite">
@@ -122,9 +123,9 @@
       <button id="close-privacy" class="dialog-close" type="button" aria-label="Close">×</button>
       <div class="eyebrow"><span class="eyebrow-line"></span>PRIVACY & LIMITS</div>
       <h2>Your video stays yours.</h2>
-      <p>Reframe runs conversion locally in your browser. Your selected file is not sent to a Reframe server. If you import a link, your browser fetches that URL directly; the host must allow cross-origin access.</p>
-      <p>Conversion uses your device’s video decoder and recorder, so speed, supported codecs, audio capture and maximum practical resolution vary by browser and hardware. Keep this tab open until the download is ready. Large or unusual files may fail on lower-memory devices.</p>
-      <p>Link import is only for direct, publicly accessible video files. YouTube, TikTok, Instagram and other social post links, private content, DRM-protected media and paywalled sources are not supported. Never paste a link you aren’t authorized to use.</p>
+      <p>By default, Reframe converts video locally in your browser. If the optional FFmpeg service is configured, your video is sent over HTTPS to that service for processing and temporary server files are deleted after the request finishes. Direct URL imports through the service are streamed to your browser without relying on the video host CORS settings.</p>
+      <p>Browser-only conversion runs in real time and depends on your device. Server conversion uses native FFmpeg and is usually much faster, but speed depends on server CPU, video length, resolution and load. Keep this tab open until the download is ready.</p>
+      <p>Link import supports direct, publicly accessible HTTPS video files. Social-media post pages, private content, DRM-protected media and paywalled sources are not extracted or bypassed. Platform imports require official, authorized integrations. Never paste a link you aren’t authorized to use.</p>
       <button id="privacy-done" class="convert-button dialog-done" type="button">Got it</button>
     </dialog>
   </body>
