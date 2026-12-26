@@ -1,5 +1,7 @@
 import { PLATFORMS, getFormatDimensions } from "./platforms.js";
 
+const API_BASE = (document.querySelector('meta[name="reframe-api-base"]')?.content || "").trim().replace(/\/+$/, "");
+
 const MAX_FILE_BYTES = 500 * 1024 * 1024;
 const ALLOWED_EXTENSIONS = /\.(mp4|mov|webm|m4v|mkv|ogv|ogg)(?:$|[?#])/i;
 const state = {
@@ -14,6 +16,7 @@ const state = {
   audioContext: null,
   audioSource: null,
   audioDestination: null,
+  apiRequest: null,
 };
 
 const $ = (selector) => document.querySelector(selector);
@@ -131,6 +134,11 @@ function supportedRecorderTypes() {
 }
 
 function setCodecOptions() {
+  if (API_BASE) {
+    elements.codecSelect.innerHTML = '<option value="server">MP4 · H.264 (fast server)</option>';
+    elements.convertButton.disabled = !state.file || !state.platform;
+    return;
+  }
   const supported = supportedRecorderTypes();
   elements.codecSelect.innerHTML = supported.map((type, index) =>
     `<option value="${index}">${type.label}${index === 0 ? " · recommended" : ""}</option>`
@@ -162,6 +170,7 @@ async function loadFile(file) {
     showError("This video file is empty.");
     return;
   }
+  if (state.apiRequest) state.apiRequest.abort();
   if (state.recorder) {
     state.cancelled = true;
     if (state.rafId) cancelAnimationFrame(state.rafId);
@@ -232,21 +241,49 @@ async function importDirectUrl(rawUrl) {
     showError("Local and private-network addresses aren’t accepted. Use a publicly accessible video URL.");
     return;
   }
-  if (!ALLOWED_EXTENSIONS.test(url.pathname) && !url.pathname.includes(".")) {
-    showError("This doesn’t look like a direct video file URL. Social post pages and stream URLs aren’t supported.");
+  if (API_BASE) {
+    elements.importButton.disabled = true;
+    elements.importButton.setAttribute("aria-label", "Importing video");
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 120_000);
+    try {
+      const response = await fetch(API_BASE + "/api/import?url=" + encodeURIComponent(url.href), { signal: controller.signal });
+      if (!response.ok) {
+        const detail = await response.json().catch(() => ({}));
+        throw new Error(detail.error || "The video service could not import that URL.");
+      }
+      const blob = await response.blob();
+      if (!blob.size || blob.size > MAX_FILE_BYTES) throw new Error("The imported video is empty or larger than the 500 MB limit.");
+      const disposition = response.headers.get("content-disposition") || "";
+      const filenameMatch = disposition.match(/filename="([^"]+)"/i);
+      const filename = filenameMatch?.[1] || "imported-video.mp4";
+      await loadFile(new File([blob], filename, { type: blob.type || "video/mp4" }));
+      elements.urlInput.value = "";
+    } catch (error) {
+      showError(error.name === "AbortError" ? "The video import timed out. Try a smaller direct video file." : error.message || "Could not import that video URL.");
+    } finally {
+      clearTimeout(timeoutId);
+      elements.importButton.disabled = false;
+      elements.importButton.setAttribute("aria-label", "Import video URL");
+    }
     return;
   }
+  // Some legitimate CDN links use opaque paths or signed query strings.
+  // Validate the response MIME type after fetching instead of requiring a file suffix.
   elements.importButton.disabled = true;
   elements.importButton.setAttribute("aria-label", "Importing video");
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 45_000);
   try {
-    const response = await fetch(url.href, { mode: "cors", credentials: "omit", redirect: "error", signal: controller.signal });
+    const response = await fetch(url.href, { mode: "cors", credentials: "omit", redirect: "follow", signal: controller.signal });
     if (!response.ok) throw new Error(`The video host returned HTTP ${response.status}.`);
-    const type = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
-    if (type && !type.startsWith("video/") && type !== "application/octet-stream" && type !== "binary/octet-stream") {
+    const responseType = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+    if (responseType && !responseType.startsWith("video/") && responseType !== "application/octet-stream" && responseType !== "binary/octet-stream") {
       throw new Error("The link points to a web page or unsupported file, not a video.");
     }
+    const finalUrl = new URL(response.url || url.href);
+    const inferredType = videoMimeFromUrl(finalUrl) || videoMimeFromUrl(url);
+    const type = responseType?.startsWith("video/") ? responseType : inferredType || "video/mp4";
     const declaredLength = Number(response.headers.get("content-length"));
     if (declaredLength > MAX_FILE_BYTES) throw new Error("This link’s video is larger than the 500 MB browser limit.");
     const reader = response.body?.getReader();
@@ -263,7 +300,8 @@ async function importDirectUrl(rawUrl) {
       }
       chunks.push(value);
     }
-    const file = new File(chunks, fileNameFromUrl(url) || "imported-video", { type: type || "video/mp4" });
+    const fileName = fileNameFromUrl(finalUrl) || fileNameFromUrl(url) || `imported-video.${extensionForMime(type)}`;
+    const file = new File(chunks, fileName, { type });
     await loadFile(file);
     elements.urlInput.value = "";
   } catch (error) {
@@ -292,14 +330,34 @@ function isPrivateOrLocalHost(hostname) {
 }
 
 function fileNameFromUrl(url) {
-  const name = decodeURIComponent(url.pathname.split("/").pop() || "");
+  let name = url.pathname.split("/").pop() || "";
+  try { name = decodeURIComponent(name); } catch { /* Keep the encoded filename. */ }
   return name && ALLOWED_EXTENSIONS.test(name) ? name : "";
+}
+
+function videoMimeFromUrl(url) {
+  const extension = (url.pathname.match(/\.([a-z0-9]+)$/i)?.[1] || "").toLowerCase();
+  return ({
+    mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime",
+    webm: "video/webm", ogv: "video/ogg", ogg: "video/ogg", mkv: "video/x-matroska",
+  })[extension] || "";
+}
+
+function extensionForMime(mime) {
+  if (mime.includes("quicktime")) return "mov";
+  if (mime.includes("webm")) return "webm";
+  if (mime.includes("ogg")) return "ogv";
+  if (mime.includes("matroska")) return "mkv";
+  return "mp4";
 }
 
 function createCanvasFrame(video, context, width, height) {
   const sourceWidth = video.videoWidth;
   const sourceHeight = video.videoHeight;
+  if (!sourceWidth || !sourceHeight) throw new Error("The source video has no readable frame dimensions.");
   context.save();
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = "high";
   context.clearRect(0, 0, width, height);
   context.fillStyle = "#111";
   context.fillRect(0, 0, width, height);
@@ -538,12 +596,94 @@ function resetProcessingUI() {
   state.rafId = null;
 }
 
+async function convertWithBackend(platform, format, width, height) {
+  state.cancelled = false;
+  elements.convertButton.disabled = true;
+  elements.formatSection.classList.add("hidden");
+  elements.resultSection.classList.add("hidden");
+  elements.progressSection.classList.remove("hidden");
+  elements.progressLabel.textContent = "Uploading your video";
+  elements.progressSubtext.textContent = "Sending the source to the fast FFmpeg converter";
+  elements.progressFill.style.width = "0%";
+  elements.progressTime.textContent = "Preparing…";
+
+  const xhr = new XMLHttpRequest();
+  state.apiRequest = xhr;
+  xhr.open("POST", API_BASE + "/api/convert?width=" + width + "&height=" + height + "&fps=30");
+  xhr.responseType = "blob";
+  xhr.timeout = 15 * 60 * 1000;
+  xhr.setRequestHeader("Content-Type", state.file.type || "application/octet-stream");
+  xhr.setRequestHeader("X-File-Name", (state.file.name || "source.mp4").replace(/[^a-zA-Z0-9._-]/g, "_"));
+  xhr.upload.onprogress = (event) => {
+    if (!event.lengthComputable) return;
+    const percent = Math.min(35, Math.round((event.loaded / event.total) * 35));
+    elements.progressFill.style.width = percent + "%";
+    elements.progressTime.textContent = Math.round((event.loaded / event.total) * 100) + "% uploaded";
+    if (event.loaded >= event.total) {
+      elements.progressLabel.textContent = "Converting at high speed";
+      elements.progressSubtext.textContent = "Native FFmpeg encoding is running on the conversion server";
+    }
+  };
+  xhr.onprogress = () => {
+    if (xhr.readyState === XMLHttpRequest.LOADING) {
+      elements.progressLabel.textContent = "Finishing your MP4";
+      elements.progressSubtext.textContent = "Receiving the converted video";
+      elements.progressFill.style.width = "85%";
+    }
+  };
+  xhr.onload = async () => {
+    state.apiRequest = null;
+    if (state.cancelled) return resetProcessingUI();
+    if (xhr.status < 200 || xhr.status >= 300) {
+      let message = "The server could not convert this video.";
+      try { message = (await xhr.response.text()).slice(0, 1000); const parsed = JSON.parse(message); message = parsed.error || message; } catch {}
+      showError(message);
+      resetProcessingUI();
+      return;
+    }
+    const blob = new Blob([xhr.response], { type: xhr.response.type || "video/mp4" });
+    if (!blob.size) {
+      showError("The conversion server returned an empty video.");
+      resetProcessingUI();
+      return;
+    }
+    clearOutput();
+    state.outputUrl = URL.createObjectURL(blob);
+    elements.resultPreview.src = state.outputUrl;
+    elements.resultSize.textContent = formatBytes(blob.size);
+    elements.resultDimensions.textContent = width + " × " + height + " · " + format.ratio;
+    elements.resultFormat.textContent = "MP4 · H.264";
+    elements.resultSummary.textContent = platform.name + " · " + format.name;
+    elements.downloadButton.href = state.outputUrl;
+    elements.downloadButton.download = safeFilename(state.file.name) + "-" + platform.id + "-" + format.id + ".mp4";
+    elements.progressFill.style.width = "100%";
+    elements.progressSection.classList.add("hidden");
+    elements.resultSection.classList.remove("hidden");
+    resetProcessingUI();
+  };
+  xhr.onerror = () => {
+    state.apiRequest = null;
+    if (!state.cancelled) showError("Could not reach the conversion server. Check the service URL and its availability, or clear the API URL setting to use browser-only conversion.");
+    resetProcessingUI();
+  };
+  xhr.ontimeout = () => {
+    state.apiRequest = null;
+    if (!state.cancelled) showError("The server conversion timed out. Try a shorter video or lower resolution.");
+    resetProcessingUI();
+  };
+  xhr.onabort = () => {
+    state.apiRequest = null;
+    resetProcessingUI();
+  };
+  xhr.send(state.file);
+}
+
 async function convertVideo() {
   clearError();
   const platform = PLATFORMS.find((item) => item.id === state.platform);
   const format = platform?.formats.find((item) => item.id === state.format);
   const selectedType = getSelectedRecorderType();
-  if (!state.file || !platform || !format || !selectedType) {
+  if (!state.file || !platform || !format || (!API_BASE && !selectedType)) {
     showError("Choose a video, platform, and format supported by this browser first.");
     return;
   }
@@ -554,10 +694,12 @@ async function convertVideo() {
   const resolution = Number(elements.resolutionSelect.value);
   const { width, height } = getFormatDimensions(format, resolution);
   if (width * height > 3840 * 2160) {
-    showError("That output size is too large for this browser converter. Choose a lower resolution.");
+    showError("That output size is too large for this converter. Choose a lower resolution.");
     return;
   }
-  if (!window.AudioContext && !elements.renderPreview.captureStream && !elements.renderPreview.mozCaptureStream) {
+  if (API_BASE) return convertWithBackend(platform, format, width, height);
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass && !elements.renderPreview.captureStream && !elements.renderPreview.mozCaptureStream) {
     showError("This browser can’t capture video audio. Try a recent version of Chrome, Edge, or Firefox.");
     return;
   }
@@ -581,8 +723,8 @@ async function convertVideo() {
   let audioContext = null;
   try {
     canvasStream = canvas.captureStream(30);
-    if (window.AudioContext) {
-      audioContext = state.audioContext || new AudioContext();
+    if (AudioContextClass) {
+      audioContext = state.audioContext || new AudioContextClass();
       state.audioContext = audioContext;
       if (!state.audioSource) state.audioSource = audioContext.createMediaElementSource(video);
       state.audioSource.disconnect();
@@ -651,16 +793,12 @@ async function convertVideo() {
       video.addEventListener("loadeddata", resolve, { once: true });
       video.addEventListener("error", () => reject(new Error("The video could not be decoded for conversion.")), { once: true });
     });
-    video.currentTime = 0;
-    makeCanvasFrame(video, context, width, height);
-    recorder.start(1000);
-    state.rafId = requestAnimationFrame(draw);
-    try {
-      await video.play();
-    } catch (error) {
-      if (recorder.state === "recording") recorder.stop();
-      throw new Error(`Playback could not start: ${error.message}`);
+    if (video.currentTime !== 0) {
+      const seeked = new Promise((resolve) => video.addEventListener("seeked", resolve, { once: true }));
+      video.currentTime = 0;
+      await seeked;
     }
+    makeCanvasFrame(video, context, width, height);
     video.onended = () => {
       if (recorder.state === "recording") {
         elements.progressFill.style.width = "100%";
@@ -669,6 +807,14 @@ async function convertVideo() {
         recorder.stop();
       }
     };
+    recorder.start(1000);
+    state.rafId = requestAnimationFrame(draw);
+    try {
+      await video.play();
+    } catch (error) {
+      if (recorder.state === "recording") recorder.stop();
+      throw new Error(`Playback could not start: ${error.message}`);
+    }
   } catch (error) {
     const wasCancelled = state.cancelled;
     state.cancelled = true;
@@ -685,6 +831,8 @@ async function convertVideo() {
 
 function cancelConversion() {
   state.cancelled = true;
+  if (state.apiRequest) state.apiRequest.abort();
+  state.apiRequest = null;
   if (state.rafId) cancelAnimationFrame(state.rafId);
   if (state.recorder?.state === "recording") state.recorder.stop();
   cleanupSource();
@@ -759,7 +907,7 @@ function setupEvents() {
     renderFormats();
   });
   elements.codecSelect.addEventListener("change", () => {
-    elements.convertButton.disabled = !state.file || !state.platform || !getSelectedRecorderType();
+    elements.convertButton.disabled = !state.file || !state.platform || (!API_BASE && !getSelectedRecorderType());
   });
   elements.convertButton.addEventListener("click", convertVideo);
   elements.cancelButton.addEventListener("click", cancelConversion);
@@ -773,3 +921,19 @@ function setupEvents() {
 renderPlatforms();
 setCodecOptions();
 setupEvents();
+if (API_BASE) {
+  const note = $(".topbar-note");
+  if (note) note.textContent = "Fast server conversion enabled";
+  const intro = $(".intro > p");
+  if (intro) intro.textContent = "Resize your video for social platforms. Files are sent to the configured FFmpeg service for faster conversion.";
+  const footnote = $(".button-footnote");
+  if (footnote) footnote.textContent = "Your video is temporarily processed by the configured conversion server.";
+  const trustNote = $(".trust-row span:last-child");
+  if (trustNote) trustNote.lastChild.textContent = " Server processing";
+  const privacyCopy = $("#privacy-dialog");
+  if (privacyCopy) {
+    const paragraphs = privacyCopy.querySelectorAll("p");
+    if (paragraphs[0]) paragraphs[0].textContent = "When the fast conversion service is configured, your video is sent over HTTPS to that service for processing. Temporary server files are deleted after the request finishes.";
+    if (paragraphs[1]) paragraphs[1].textContent = "The service uses native FFmpeg encoding for faster exports. Conversion speed depends on the server CPU, video length, resolution and current load.";
+  }
+}

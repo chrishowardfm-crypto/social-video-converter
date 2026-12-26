@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: reframe-ffmpeg-api
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: REFRAME_ALLOWED_ORIGIN
+        value: https://chrishowardfm-crypto.github.io
+      - key: REFRAME_MAX_CONCURRENT
+        value: "2"
+      - key: REFRAME_RATE_LIMIT
+        value: "20"
