@@ -1,6 +1,6 @@
 import { PLATFORMS, getFormatDimensions } from "./platforms.js";
 
-const API_BASE = (document.querySelector('meta[name="reframe-api-base"]')?.content || "").trim().replace(/\\/$/, "");
+const API_BASE = (document.querySelector('meta[name="reframe-api-base"]')?.content || "").trim().replace(/\/+$/, "");
 
 const MAX_FILE_BYTES = 500 * 1024 * 1024;
 const ALLOWED_EXTENSIONS = /\.(mp4|mov|webm|m4v|mkv|ogv|ogg)(?:$|[?#])/i;
@@ -907,7 +907,7 @@ function setupEvents() {
     renderFormats();
   });
   elements.codecSelect.addEventListener("change", () => {
-    elements.convertButton.disabled = !state.file || !state.platform || !getSelectedRecorderType();
+    elements.convertButton.disabled = !state.file || !state.platform || (!API_BASE && !getSelectedRecorderType());
   });
   elements.convertButton.addEventListener("click", convertVideo);
   elements.cancelButton.addEventListener("click", cancelConversion);
@@ -921,3 +921,17 @@ function setupEvents() {
 renderPlatforms();
 setCodecOptions();
 setupEvents();
+if (API_BASE) {
+  const note = $(".topbar-note");
+  if (note) note.textContent = "Fast server conversion enabled";
+  const intro = $(".intro > p");
+  if (intro) intro.textContent = "Resize your video for social platforms. Files are sent to the configured FFmpeg service for faster conversion.";
+  const footnote = $(".button-footnote");
+  if (footnote) footnote.textContent = "Your video is temporarily processed by the configured conversion server.";
+  const privacyCopy = $("#privacy-dialog");
+  if (privacyCopy) {
+    const paragraphs = privacyCopy.querySelectorAll("p");
+    if (paragraphs[0]) paragraphs[0].textContent = "When the fast conversion service is configured, your video is sent over HTTPS to that service for processing. Temporary server files are deleted after the request finishes.";
+    if (paragraphs[1]) paragraphs[1].textContent = "The service uses native FFmpeg encoding for faster exports. Conversion speed depends on the server CPU, video length, resolution and current load.";
+  }
+}
