@@ -69,14 +69,19 @@ try {
   });
   await page.waitForFunction(() => {
     const video = document.querySelector("#source-preview");
-    return video && video.readyState >= 2 && video.videoWidth > 0 && !document.querySelector("#format-section").classList.contains("hidden");
-  }, { timeout: 30000 });
+    return video && video.readyState >= 2 && video.videoWidth > 0;
+  }, undefined, { timeout: 30000 });
 
   await page.locator('[data-platform="instagram"]').click();
+  await page.waitForFunction(() => !document.querySelector("#format-section").classList.contains("hidden"), undefined, { timeout: 10000 });
   await page.locator("#framing-select").selectOption("proportional");
   await page.locator("#convert-button").click();
 
-  await page.waitForFunction(() => !document.querySelector("#result-section").classList.contains("hidden"), { timeout: 180000 });
+  await page.waitForFunction(() => !document.querySelector("#result-section").classList.contains("hidden"), undefined, { timeout: 180000 });
+  await page.waitForFunction(() => {
+    const video = document.querySelector("#result-preview");
+    return video && video.readyState >= 1 && video.videoWidth > 0;
+  }, undefined, { timeout: 30000 });
   const result = await page.locator("#result-preview").evaluate(video => ({
     width: video.videoWidth,
     height: video.videoHeight,
