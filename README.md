@@ -1,6 +1,6 @@
 # Reframe
 
-A no-login video resizer for common social publishing formats. Select a local video, choose a platform preset, and export locally in the browser or use the optional native FFmpeg backend for faster MP4 conversion.
+A no-login, browser-first social video resizer. Select a local video, choose a platform preset and framing mode, then export without uploading the source to a Reframe server.
 
 ## Run locally
 
@@ -18,8 +18,10 @@ Open <http://localhost:4173>. No build step, backend, package install, API key, 
 - Direct public video URL import when the source allows browser CORS access, including signed or extensionless CDN URLs when the response identifies a video. Standard HTTP redirects are followed. Social post pages, private/DRM media, and protected downloads are not supported.
 - YouTube, Instagram, TikTok, Snapchat, and Facebook shape presets, maintained in [`platforms.js`](./platforms.js).
 - Per-preset resolution options and browser-detected MediaRecorder output types. Actual output is MP4/H.264 or WebM, depending on browser support.
-- Canvas-based conversion with a full-frame foreground and blurred background fill. The source is not stretched or cropped to make it fit.
-- Browser-only rendering occurs in real time. The optional FFmpeg backend uses native H.264 encoding with a speed-first preset and can complete faster than playback time on a suitably provisioned server.
+- Three framing modes: AI Smart Fill (MediaPipe face detection samples the video and tracks the largest detected face), Smart Fit (full frame over blurred fill), and Proportional Resize (full frame with letterboxing).
+- Subject coordinates are smoothed and interpolated between analysis samples to reduce crop jitter. If the model cannot load or no face is found, Smart Fill safely falls back to a centered crop.
+- Local canvas rendering with browser MediaRecorder output. The app never uploads selected files to a Reframe server by default.
+- Browser-only rendering currently follows playback time and uses the browser's MediaRecorder encoder. This is a privacy-first MVP, not yet the high-throughput Mediabunny/WebCodecs frame pipeline; a 60-second source takes at least about 60 seconds to render.
 - Browser-only conversion remains available without a backend. When configured, the optional FFmpeg API temporarily receives source files for faster server-side MP4 encoding and supports direct public HTTPS video-file imports without source-host CORS.
 
 ## Optional fast backend
@@ -36,7 +38,7 @@ Without the backend, URL import is client-side and browser CORS rules apply. Wit
 
 ## Deploy
 
-The app is static and can be deployed to GitHub Pages or another HTTPS static host. For GitHub Pages, publish the repository root from the default branch. No secrets or environment variables are needed. HTTPS is recommended for modern browser media APIs.
+The app is static and can be deployed to GitHub Pages or Cloudflare Pages at no hosting cost within free-tier allowances. HTTPS is required for modern browser media APIs. No database, account system or video-storage service is required for local conversion.
 
 Before public launch, verify all values and acceptance constraints against each platform's current official organic-publishing documentation; advertising placements may have different rules. The presets are practical dimensions, not a guarantee of placement eligibility. The reference links and caveats are in [`docs/platform-specifications.md`](./docs/platform-specifications.md).
 
