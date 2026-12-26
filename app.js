@@ -1003,6 +1003,7 @@ async function convertVideo() {
   try {
     await convertWithMediabunny(platform, format, width, height, jobId);
   } catch (error) {
+    abortDiskOutput();
     if (!state.cancelled && jobId === state.jobId) {
       showError(error.message || "The browser could not complete this video conversion.");
       state.conversion = null;
