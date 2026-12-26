@@ -21,6 +21,8 @@ const state = {
   framingMode: "smart-fill",
   subjectTrack: [],
   faceDetector: null,
+  analysisWorker: null,
+  cancelAnalysisWorker: null,
   worker: null,
   cancelWorker: null,
   jobId: 0,
@@ -167,6 +169,7 @@ async function loadFile(file) {
   }
   const loadJobId = ++state.jobId;
   state.cancelled = true;
+  if (state.cancelAnalysisWorker) state.cancelAnalysisWorker();
   if (state.cancelWorker) state.cancelWorker();
   else if (state.worker) state.worker.terminate();
   state.worker = null;
@@ -421,80 +424,94 @@ async function analyzeMainSubject(jobId) {
   elements.formatSection.classList.add("hidden");
   elements.convertButton.disabled = true;
   elements.progressLabel.textContent = "Finding your subject";
-  elements.progressSubtext.textContent = "Checking sampled frames so the crop can follow the main face";
-  let detector;
+  elements.progressSubtext.textContent = "AI face detection is running in a background worker";
+  const worker = new Worker("./analysis-worker.js?v=1", { type: "module" });
+  state.analysisWorker = worker;
+  let rejectPending = null;
+  let settled = false;
+  const stop = (reason = new Error("Subject analysis cancelled")) => {
+    if (settled) return;
+    settled = true;
+    worker.terminate();
+    if (state.analysisWorker === worker) state.analysisWorker = null;
+    if (state.cancelAnalysisWorker === stop) state.cancelAnalysisWorker = null;
+    if (rejectPending) rejectPending(reason);
+  };
+  state.cancelAnalysisWorker = stop;
+  const waitForMessage = (expectedType) => new Promise((resolve, reject) => {
+    rejectPending = reject;
+    const onMessage = (event) => {
+      const data = event.data || {};
+      if (data.type === "error") {
+        worker.removeEventListener("message", onMessage);
+        rejectPending = null;
+        reject(new Error(data.message || "AI face detection failed."));
+      } else if (data.type === expectedType) {
+        worker.removeEventListener("message", onMessage);
+        rejectPending = null;
+        resolve(data);
+      }
+    };
+    worker.addEventListener("message", onMessage);
+    worker.addEventListener("error", (event) => {
+      worker.removeEventListener("message", onMessage);
+      rejectPending = null;
+      reject(new Error(event.message || "The AI analysis worker stopped unexpectedly."));
+    }, { once: true });
+  });
   try {
-    if (!state.faceDetector) {
-      const vision = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs");
-      const fileset = await vision.FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm");
-      const detectorOptions = {
-        baseOptions: {
-          modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite"
-        },
-        runningMode: "VIDEO",
-        minDetectionConfidence: 0.45
-      };
-      try {
-        state.faceDetector = await vision.FaceDetector.createFromOptions(fileset, {
-          ...detectorOptions, baseOptions: { ...detectorOptions.baseOptions, delegate: "GPU" }
+    worker.postMessage({ type: "init" });
+    await waitForMessage("ready");
+    if (state.cancelled || jobId !== state.jobId) throw new Error("Subject analysis cancelled");
+    const previousTime = video.currentTime;
+    const count = Math.min(36, Math.max(2, Math.ceil(duration / 1.5)));
+    const points = [];
+    try {
+      for (let index = 0; index <= count; index++) {
+        if (state.cancelled || jobId !== state.jobId) throw new Error("Subject analysis cancelled");
+        const time = Math.min(duration - 0.02, (duration * index) / count);
+        if (Math.abs(video.currentTime - time) > 0.03) {
+          await new Promise((resolve, reject) => {
+            const done = () => { video.removeEventListener("error", fail); resolve(); };
+            const fail = () => { video.removeEventListener("seeked", done); reject(new Error("Could not inspect video frame")); };
+            video.addEventListener("seeked", done, { once: true });
+            video.addEventListener("error", fail, { once: true });
+            video.currentTime = time;
+          });
+        }
+        const bitmap = await createImageBitmap(video);
+        const result = await new Promise((resolve, reject) => {
+          rejectPending = reject;
+          const onMessage = (event) => {
+            const data = event.data || {};
+            if (data.type === "error") {
+              worker.removeEventListener("message", onMessage);
+              rejectPending = null;
+              reject(new Error(data.message || "AI face detection failed."));
+            } else if (data.type === "frame-result" && data.index === index) {
+              worker.removeEventListener("message", onMessage);
+              rejectPending = null;
+              resolve(data);
+            }
+          };
+          worker.addEventListener("message", onMessage);
+          worker.postMessage({ type: "frame", index, timestamp: time, bitmap }, [bitmap]);
         });
-      } catch {
-        state.faceDetector = await vision.FaceDetector.createFromOptions(fileset, detectorOptions);
+        if (result.point) points.push({ time, x: result.point.x, y: result.point.y });
+        elements.progressFill.style.width = `${Math.round(((index + 1) / (count + 1)) * 12)}%`;
+      }
+    } finally {
+      if (!state.cancelled && jobId === state.jobId && Math.abs(video.currentTime - previousTime) > 0.03) {
+        await new Promise((resolve) => {
+          video.addEventListener("seeked", resolve, { once: true });
+          video.currentTime = previousTime;
+        });
       }
     }
-    detector = state.faceDetector;
-  } catch {
-    elements.progressSubtext.textContent = "AI face detection is unavailable; using a centered smart crop";
-    return [];
-  }
-  const previousTime = video.currentTime;
-  const count = Math.min(36, Math.max(2, Math.ceil(duration / 1.5)));
-  const points = [];
-  try {
-    for (let index = 0; index <= count; index++) {
-      if (state.cancelled || jobId !== state.jobId) throw new Error("Conversion cancelled");
-      const time = Math.min(duration - 0.02, (duration * index) / count);
-      if (Math.abs(video.currentTime - time) > 0.03) {
-        await new Promise((resolve, reject) => {
-          const done = () => resolve();
-          const fail = () => reject(new Error("Could not inspect video frame"));
-          video.addEventListener("seeked", done, { once: true });
-          video.addEventListener("error", fail, { once: true });
-          video.currentTime = time;
-        });
-      }
-      const result = detector.detectForVideo(video, Math.round(time * 1000));
-      const candidates = (result.detections || []).filter(item => item.boundingBox).map((item) => {
-        const box = item.boundingBox;
-        return {
-          area: box.width * box.height,
-          x: Math.max(0.02, Math.min(0.98, (box.originX + box.width / 2) / video.videoWidth)),
-          y: Math.max(0.02, Math.min(0.98, (box.originY + box.height / 2) / video.videoHeight))
-        };
-      });
-      const previous = points[points.length - 1];
-      // Prefer continuity over blindly switching to a larger face in the background.
-      // If the previous subject disappears, the area term lets a new face take over.
-      const best = selectSubjectCandidate(candidates, previous);
-      if (best) {
-        const alpha = previous ? 0.58 : 1;
-        points.push({
-          time,
-          x: previous ? previous.x * (1 - alpha) + best.x * alpha : best.x,
-          y: previous ? previous.y * (1 - alpha) + best.y * alpha : best.y
-        });
-      }
-      elements.progressFill.style.width = `${Math.round(((index + 1) / (count + 1)) * 12)}%`;
-    }
+    return smoothSubjectTrack(points);
   } finally {
-    if (!state.cancelled && jobId === state.jobId && Math.abs(video.currentTime - previousTime) > 0.03) {
-      await new Promise(resolve => {
-        video.addEventListener("seeked", resolve, { once: true });
-        video.currentTime = previousTime;
-      });
-    }
+    stop(new Error("Subject analysis finished"));
   }
-  return smoothSubjectTrack(points);
 }
 
 async function finishRecorder(recorder, chunks, mimeType, width, height, platform, format, durationSeconds) {
