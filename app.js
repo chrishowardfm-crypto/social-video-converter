@@ -1,4 +1,5 @@
 import { PLATFORMS, getFormatDimensions } from "./platforms.js";
+import { selectSubjectCandidate, smoothSubjectTrack } from "./subject-tracking.js";
 
 const API_BASE = (document.querySelector('meta[name="reframe-api-base"]')?.content || "").trim().replace(/\/+$/, "");
 
@@ -474,14 +475,7 @@ async function analyzeMainSubject(jobId) {
       const previous = points[points.length - 1];
       // Prefer continuity over blindly switching to a larger face in the background.
       // If the previous subject disappears, the area term lets a new face take over.
-      const best = candidates.sort((a, b) => {
-        const score = (candidate) => {
-          const distance = previous ? Math.hypot(candidate.x - previous.x, candidate.y - previous.y) : 0;
-          const continuity = previous ? Math.max(0.12, 1 - distance * 1.8) : 1;
-          return Math.sqrt(candidate.area) * (0.45 + 0.55 * continuity);
-        };
-        return score(b) - score(a);
-      })[0];
+      const best = selectSubjectCandidate(candidates, previous);
       if (best) {
         const alpha = previous ? 0.58 : 1;
         points.push({
@@ -500,12 +494,7 @@ async function analyzeMainSubject(jobId) {
       });
     }
   }
-  // Smooth the selected track once more to suppress frame-to-frame detector noise.
-  for (let i = 1; i < points.length; i++) {
-    points[i].x = points[i - 1].x * 0.25 + points[i].x * 0.75;
-    points[i].y = points[i - 1].y * 0.25 + points[i].y * 0.75;
-  }
-  return points;
+  return smoothSubjectTrack(points);
 }
 
 async function finishRecorder(recorder, chunks, mimeType, width, height, platform, format, durationSeconds) {
