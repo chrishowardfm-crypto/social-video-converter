@@ -17,6 +17,9 @@ const state = {
   audioSource: null,
   audioDestination: null,
   apiRequest: null,
+  framingMode: "smart-fill",
+  subjectTrack: [],
+  faceDetector: null,
 };
 
 const $ = (selector) => document.querySelector(selector);
@@ -38,6 +41,7 @@ const elements = {
   formatList: $("#format-list"),
   resolutionSelect: $("#resolution-select"),
   codecSelect: $("#codec-select"),
+  framingSelect: $("#framing-select"),
   convertButton: $("#convert-button"),
   progressSection: $("#progress-section"),
   progressLabel: $("#progress-label"),
@@ -171,6 +175,7 @@ async function loadFile(file) {
     return;
   }
   if (state.apiRequest) state.apiRequest.abort();
+  state.subjectTrack = [];
   if (state.recorder) {
     state.cancelled = true;
     if (state.rafId) cancelAnimationFrame(state.rafId);
@@ -351,7 +356,7 @@ function extensionForMime(mime) {
   return "mp4";
 }
 
-function createCanvasFrame(video, context, width, height) {
+function createCanvasFrame(video, context, width, height, timestamp = video.currentTime) {
   const sourceWidth = video.videoWidth;
   const sourceHeight = video.videoHeight;
   if (!sourceWidth || !sourceHeight) throw new Error("The source video has no readable frame dimensions.");
@@ -364,24 +369,119 @@ function createCanvasFrame(video, context, width, height) {
 
   const sourceRatio = sourceWidth / sourceHeight;
   const targetRatio = width / height;
-  if (Math.abs(sourceRatio - targetRatio) > 0.01) {
-    const backgroundScale = Math.max(width / sourceWidth, height / sourceHeight);
-    const backgroundWidth = sourceWidth * backgroundScale;
-    const backgroundHeight = sourceHeight * backgroundScale;
-    context.filter = "blur(24px) brightness(.66)";
-    context.drawImage(video, (width - backgroundWidth) / 2, (height - backgroundHeight) / 2, backgroundWidth, backgroundHeight);
-    context.filter = "none";
+  if (state.framingMode === "smart-fill") {
+    const cropWidth = sourceRatio > targetRatio ? sourceHeight * targetRatio : sourceWidth;
+    const cropHeight = sourceRatio > targetRatio ? sourceHeight : sourceWidth / targetRatio;
+    const focus = subjectAt(timestamp);
+    const centerX = focus.x * sourceWidth;
+    const centerY = focus.y * sourceHeight;
+    const sx = Math.max(0, Math.min(sourceWidth - cropWidth, centerX - cropWidth / 2));
+    const sy = Math.max(0, Math.min(sourceHeight - cropHeight, centerY - cropHeight / 2));
+    context.drawImage(video, sx, sy, cropWidth, cropHeight, 0, 0, width, height);
+  } else if (state.framingMode === "smart-fit") {
+    if (Math.abs(sourceRatio - targetRatio) > 0.01) {
+      const backgroundScale = Math.max(width / sourceWidth, height / sourceHeight);
+      const backgroundWidth = sourceWidth * backgroundScale;
+      const backgroundHeight = sourceHeight * backgroundScale;
+      context.filter = "blur(24px) brightness(.66)";
+      context.drawImage(video, (width - backgroundWidth) / 2, (height - backgroundHeight) / 2, backgroundWidth, backgroundHeight);
+      context.filter = "none";
+    }
+    const foregroundScale = Math.min(width / sourceWidth, height / sourceHeight);
+    const foregroundWidth = sourceWidth * foregroundScale;
+    const foregroundHeight = sourceHeight * foregroundScale;
+    context.drawImage(video, (width - foregroundWidth) / 2, (height - foregroundHeight) / 2, foregroundWidth, foregroundHeight);
+  } else {
+    const scale = Math.min(width / sourceWidth, height / sourceHeight);
+    const drawWidth = sourceWidth * scale;
+    const drawHeight = sourceHeight * scale;
+    context.drawImage(video, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
   }
-
-  const foregroundScale = Math.min(width / sourceWidth, height / sourceHeight);
-  const foregroundWidth = sourceWidth * foregroundScale;
-  const foregroundHeight = sourceHeight * foregroundScale;
-  context.drawImage(video, (width - foregroundWidth) / 2, (height - foregroundHeight) / 2, foregroundWidth, foregroundHeight);
   context.restore();
 }
 
 function makeCanvasFrame(video, context, width, height) {
-  createCanvasFrame(video, context, width, height);
+  createCanvasFrame(video, context, width, height, video.currentTime);
+}
+
+function subjectAt(timestamp) {
+  const points = state.subjectTrack;
+  if (!points.length) return { x: 0.5, y: 0.5 };
+  if (timestamp <= points[0].time) return points[0];
+  if (timestamp >= points[points.length - 1].time) return points[points.length - 1];
+  const right = points.findIndex((point) => point.time >= timestamp);
+  const a = points[right - 1], b = points[right];
+  const ratio = (timestamp - a.time) / Math.max(0.001, b.time - a.time);
+  return { x: a.x + (b.x - a.x) * ratio, y: a.y + (b.y - a.y) * ratio };
+}
+
+async function analyzeMainSubject() {
+  const video = elements.sourcePreview;
+  const duration = video.duration;
+  if (!Number.isFinite(duration) || duration <= 0) return [];
+  elements.progressLabel.textContent = "Finding your subject";
+  elements.progressSubtext.textContent = "Checking sampled frames so the crop can follow the main face";
+  let detector;
+  try {
+    if (!state.faceDetector) {
+      const vision = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
+      const fileset = await vision.FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+      state.faceDetector = await vision.FaceDetector.createFromOptions(fileset, {
+        baseOptions: {
+          modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite",
+          delegate: "GPU"
+        },
+        runningMode: "VIDEO",
+        minDetectionConfidence: 0.45
+      });
+    }
+    detector = state.faceDetector;
+  } catch {
+    elements.progressSubtext.textContent = "AI face detection is unavailable; using a centered smart crop";
+    return [];
+  }
+  const previousTime = video.currentTime;
+  const count = Math.min(36, Math.max(2, Math.ceil(duration / 1.5)));
+  const points = [];
+  try {
+    for (let index = 0; index <= count; index++) {
+      if (state.cancelled) throw new Error("Conversion cancelled");
+      const time = Math.min(duration - 0.02, (duration * index) / count);
+      if (Math.abs(video.currentTime - time) > 0.03) {
+        await new Promise((resolve, reject) => {
+          const done = () => resolve();
+          const fail = () => reject(new Error("Could not inspect video frame"));
+          video.addEventListener("seeked", done, { once: true });
+          video.addEventListener("error", fail, { once: true });
+          video.currentTime = time;
+        });
+      }
+      const result = detector.detectForVideo(video, Math.round(time * 1000));
+      const best = (result.detections || []).filter(item => item.boundingBox)
+        .sort((a,b) => b.boundingBox.width*b.boundingBox.height-a.boundingBox.width*a.boundingBox.height)[0];
+      if (best) {
+        const box = best.boundingBox;
+        points.push({
+          time,
+          x: Math.max(0.05, Math.min(0.95, (box.originX + box.width / 2) / video.videoWidth)),
+          y: Math.max(0.05, Math.min(0.95, (box.originY + box.height / 2) / video.videoHeight))
+        });
+      }
+      elements.progressFill.style.width = `${Math.round(((index + 1) / (count + 1)) * 12)}%`;
+    }
+  } finally {
+    if (!state.cancelled && Math.abs(video.currentTime - previousTime) > 0.03) {
+      await new Promise(resolve => {
+        video.addEventListener("seeked", resolve, { once: true });
+        video.currentTime = previousTime;
+      });
+    }
+  }
+  for (let i = 1; i < points.length; i++) {
+    points[i].x = points[i - 1].x * 0.35 + points[i].x * 0.65;
+    points[i].y = points[i - 1].y * 0.35 + points[i].y * 0.65;
+  }
+  return points;
 }
 
 async function finishRecorder(recorder, chunks, mimeType, width, height, platform, format, durationSeconds) {
@@ -697,11 +797,19 @@ async function convertVideo() {
     showError("That output size is too large for this converter. Choose a lower resolution.");
     return;
   }
+  state.framingMode = elements.framingSelect?.value || "smart-fill";
   if (API_BASE) return convertWithBackend(platform, format, width, height);
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
   if (!AudioContextClass && !elements.renderPreview.captureStream && !elements.renderPreview.mozCaptureStream) {
     showError("This browser can’t capture video audio. Try a recent version of Chrome, Edge, or Firefox.");
     return;
+  }
+
+  if (state.framingMode === "smart-fill") {
+    state.subjectTrack = await analyzeMainSubject();
+    if (state.cancelled) return;
+  } else {
+    state.subjectTrack = [];
   }
 
   const canvas = document.createElement("canvas");
@@ -754,7 +862,8 @@ async function convertVideo() {
     elements.resultSection.classList.add("hidden");
     elements.progressSection.classList.remove("hidden");
     elements.progressLabel.textContent = "Rendering your video";
-    elements.progressSubtext.textContent = `Rendering ${width} × ${height} frames on this device`;
+    const framingName = state.framingMode === "smart-fill" ? "AI subject-following crop" : state.framingMode === "smart-fit" ? "Full-frame blurred fit" : "Proportional resize";
+    elements.progressSubtext.textContent = `${framingName} · ${width} × ${height} · processing locally`;
     elements.progressFill.style.width = "0%";
     recorder.ondataavailable = (event) => {
       if (event.data.size) chunks.push(event.data);
@@ -908,6 +1017,15 @@ function setupEvents() {
   });
   elements.codecSelect.addEventListener("change", () => {
     elements.convertButton.disabled = !state.file || !state.platform || (!API_BASE && !getSelectedRecorderType());
+  });
+  elements.framingSelect.addEventListener("change", () => {
+    state.framingMode = elements.framingSelect.value;
+    const note = $(".framing-note span:last-child");
+    if (note) note.innerHTML = state.framingMode === "smart-fill"
+      ? "<strong>Follow the subject.</strong> AI face detection samples the video and smoothly adjusts the crop to keep the main face in frame."
+      : state.framingMode === "smart-fit"
+        ? "<strong>Keep the whole picture.</strong> The complete video stays visible over a softly blurred background."
+        : "<strong>Preserve the full frame.</strong> The video is resized proportionally; nothing is cropped or stretched.";
   });
   elements.convertButton.addEventListener("click", convertVideo);
   elements.cancelButton.addEventListener("click", cancelConversion);
