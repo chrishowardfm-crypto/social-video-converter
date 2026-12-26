@@ -874,29 +874,48 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
         const percent = Math.min(99, Math.round(12 + data.progress * 87));
         elements.progressFill.style.width = percent + "%";
         elements.progressLabel.textContent = "Encoding your video";
-        elements.progressSubtext.textContent = "Resizing, reframing and encoding locally in the background";
+        elements.progressSubtext.textContent = state.outputWritable
+          ? "Encoding locally and writing MP4 data directly to your device"
+          : "Resizing, reframing and encoding locally in the background";
         elements.progressTime.textContent = Math.round(data.progress * 100) + "%";
         return;
       }
       if (data.type === "complete") {
-        const blob = new Blob([data.buffer], { type: "video/mp4" });
-        clearOutput();
-        state.outputUrl = URL.createObjectURL(blob);
-        elements.resultPreview.src = state.outputUrl;
-        elements.resultSize.textContent = formatBytes(blob.size);
-        elements.resultDimensions.textContent = data.width + " × " + data.height + " · " + data.ratio;
-        elements.resultFormat.textContent = "MP4 · H.264";
-        elements.resultSummary.textContent = data.platform + " · " + data.format;
-        elements.downloadButton.href = state.outputUrl;
-        elements.downloadButton.download = safeFilename(data.filename) + "-" + platform.id + "-" + format.id + ".mp4";
-        elements.progressFill.style.width = "100%";
-        elements.progressSection.classList.add("hidden");
-        elements.resultSection.classList.remove("hidden");
-        finish();
-        resolve();
+        const showResult = async () => {
+          let blob;
+          if (data.savedToDisk && state.outputFileHandle) {
+            blob = await state.outputFileHandle.getFile();
+            state.outputFileHandle = null;
+            state.outputDiskStream = null;
+            state.outputWritable = null;
+          } else {
+            blob = new Blob([data.buffer], { type: "video/mp4" });
+          }
+          clearOutput();
+          state.outputUrl = URL.createObjectURL(blob);
+          elements.resultPreview.src = state.outputUrl;
+          elements.resultSize.textContent = formatBytes(blob.size || data.size);
+          elements.resultDimensions.textContent = data.width + " × " + data.height + " · " + data.ratio;
+          elements.resultFormat.textContent = "MP4 · H.264";
+          elements.resultSummary.textContent = data.platform + " · " + data.format;
+          elements.downloadButton.href = state.outputUrl;
+          elements.downloadButton.download = safeFilename(data.filename) + "-" + platform.id + "-" + format.id + ".mp4";
+          elements.progressFill.style.width = "100%";
+          elements.progressSection.classList.add("hidden");
+          elements.resultSection.classList.remove("hidden");
+        };
+        showResult().then(() => {
+          finish();
+          resolve();
+        }).catch((error) => {
+          abortDiskOutput();
+          finish();
+          reject(new Error(error.message || "The saved video could not be reopened."));
+        });
         return;
       }
       if (data.type === "error") {
+        abortDiskOutput();
         finish();
         reject(new Error(data.message));
       }
@@ -907,11 +926,12 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
     };
 
     worker.onerror = (event) => {
+      abortDiskOutput();
       finish();
       reject(new Error(event.message || "The background video processor stopped unexpectedly."));
     };
 
-    worker.postMessage({
+    const message = {
       type: "convert",
       jobId,
       file: state.file,
@@ -920,8 +940,11 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
       framingMode: state.framingMode,
       subjectTrack: state.subjectTrack,
       platform: { name: platform.name },
-      format: { name: format.name, ratio: format.ratio }
-    });
+      format: { name: format.name, ratio: format.ratio },
+      writable: state.outputWritable || null
+    };
+    if (state.outputWritable) worker.postMessage(message, [state.outputWritable]);
+    else worker.postMessage(message);
   });
 }
 
