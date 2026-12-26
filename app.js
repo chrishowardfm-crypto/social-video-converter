@@ -21,6 +21,7 @@ const state = {
   subjectTrack: [],
   faceDetector: null,
   conversion: null,
+  jobId: 0,
 };
 
 const $ = (selector) => document.querySelector(selector);
@@ -162,6 +163,15 @@ async function loadFile(file) {
     showError("This video file is empty."); 
     return;
   }
+  const loadJobId = ++state.jobId;
+  state.cancelled = true;
+  if (state.conversion) {
+    const activeConversion = state.conversion;
+    await activeConversion.cancel().catch(() => {});
+    if (state.conversion === activeConversion) state.conversion = null;
+    resetProcessingUI();
+  }
+  if (loadJobId !== state.jobId) return;
   if (state.apiRequest) state.apiRequest.abort();
   state.subjectTrack = [];
   if (state.recorder) {
@@ -403,7 +413,7 @@ function subjectAt(timestamp) {
   return { x: a.x + (b.x - a.x) * ratio, y: a.y + (b.y - a.y) * ratio };
 }
 
-async function analyzeMainSubject() {
+async function analyzeMainSubject(jobId) {
   const video = elements.sourcePreview;
   const duration = video.duration;
   if (!Number.isFinite(duration) || duration <= 0) return [];
@@ -442,7 +452,7 @@ async function analyzeMainSubject() {
   const points = [];
   try {
     for (let index = 0; index <= count; index++) {
-      if (state.cancelled) throw new Error("Conversion cancelled");
+      if (state.cancelled || jobId !== state.jobId) throw new Error("Conversion cancelled");
       const time = Math.min(duration - 0.02, (duration * index) / count);
       if (Math.abs(video.currentTime - time) > 0.03) {
         await new Promise((resolve, reject) => {
@@ -467,7 +477,7 @@ async function analyzeMainSubject() {
       elements.progressFill.style.width = `${Math.round(((index + 1) / (count + 1)) * 12)}%`;
     }
   } finally {
-    if (!state.cancelled && Math.abs(video.currentTime - previousTime) > 0.03) {
+    if (!state.cancelled && jobId === state.jobId && Math.abs(video.currentTime - previousTime) > 0.03) {
       await new Promise(resolve => {
         video.addEventListener("seeked", resolve, { once: true });
         video.currentTime = previousTime;
@@ -776,7 +786,7 @@ async function convertWithBackend(platform, format, width, height) {
   xhr.send(state.file);
 }
 
-async function convertWithMediabunny(platform, format, width, height) {
+async function convertWithMediabunny(platform, format, width, height, jobId) {
   elements.convertButton.disabled = true;
   elements.formatSection.classList.add("hidden");
   elements.resultSection.classList.add("hidden");
@@ -872,7 +882,7 @@ async function convertWithMediabunny(platform, format, width, height) {
     };
 
     await conversion.execute();
-    if (state.cancelled) return;
+    if (state.cancelled || jobId !== state.jobId) return;
 
     const buffer = output.target.buffer;
     if (!buffer || !buffer.byteLength) {
@@ -900,6 +910,7 @@ async function convertWithMediabunny(platform, format, width, height) {
 
 async function convertVideo() {
   clearError();
+  const jobId = ++state.jobId;
   state.cancelled = false;
   const platform = PLATFORMS.find((item) => item.id === state.platform);
   const format = platform?.formats.find((item) => item.id === state.format);
@@ -920,25 +931,28 @@ async function convertVideo() {
   state.framingMode = elements.framingSelect?.value || "smart-fill";
   if (API_BASE) return convertWithBackend(platform, format, width, height);
   if (state.framingMode === "smart-fill") {
-    try { state.subjectTrack = await analyzeMainSubject(); }
+    try { state.subjectTrack = await analyzeMainSubject(jobId); }
     catch { state.subjectTrack = []; }
-    if (state.cancelled) return;
+    if (state.cancelled || jobId !== state.jobId) return;
   } else {
     state.subjectTrack = [];
   }
 
   try {
-    await convertWithMediabunny(platform, format, width, height);
+    await convertWithMediabunny(platform, format, width, height, jobId);
   } catch (error) {
-    if (!state.cancelled) showError(error.message || "The browser could not complete this video conversion.");
-    state.conversion = null;
-    resetProcessingUI();
+    if (!state.cancelled && jobId === state.jobId) {
+      showError(error.message || "The browser could not complete this video conversion.");
+      state.conversion = null;
+      resetProcessingUI();
+    }
   }
   return;
 
 }
 
 function cancelConversion() {
+  state.jobId += 1;
   state.cancelled = true;
   if (state.conversion) void state.conversion.cancel().catch(() => {});
   state.conversion = null;
