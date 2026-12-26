@@ -8,7 +8,7 @@
     <title>reframe — social video, made simple</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./styles.css?v=2" />
-    <script type="module" src="./app.js?v=3"></script>
+    <script type="module" src="./app.js?v=4"></script>
   </head>
   <body>
     <header class="topbar">
@@ -47,13 +47,13 @@
           <div class="url-box">
             <div class="url-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.7 1.7"/><path d="M14 10.5a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 19.2l1.7-1.7"/></svg></div>
             <h3>Have a direct link?</h3>
-            <p>Use a public video file URL that allows browser access.</p>
+            <p>Use a public video file URL. The host must allow browser access (CORS).</p>
             <form id="url-form" class="url-form">
               <label class="sr-only" for="video-url">Direct video URL</label>
               <input id="video-url" type="url" inputmode="url" placeholder="https://example.com/video.mp4" autocomplete="url" />
               <button id="import-button" class="icon-button" type="submit" aria-label="Import video URL"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
             </form>
-            <div class="url-footnote">Social post links and protected videos aren’t supported.</div>
+            <div class="url-footnote">Social post pages and protected videos aren’t direct file links and aren’t supported here.</div>
           </div>
         </div>
 
