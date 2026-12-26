@@ -415,8 +415,8 @@ async function analyzeMainSubject() {
   let detector;
   try {
     if (!state.faceDetector) {
-      const vision = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
-      const fileset = await vision.FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+      const vision = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs");
+      const fileset = await vision.FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm");
       const detectorOptions = {
         baseOptions: {
           modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite"
@@ -1125,7 +1125,7 @@ function setupEvents() {
     renderFormats();
   });
   elements.codecSelect.addEventListener("change", () => {
-    elements.convertButton.disabled = !state.file || !state.platform || (!API_BASE && !getSelectedRecorderType());
+    elements.convertButton.disabled = !state.file || !state.platform;
   });
   elements.framingSelect.addEventListener("change", () => {
     state.framingMode = elements.framingSelect.value;
