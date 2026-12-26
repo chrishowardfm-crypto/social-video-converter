@@ -891,6 +891,7 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
           } else {
             blob = new Blob([data.buffer], { type: "video/mp4" });
           }
+          if (state.cancelled || jobId !== state.jobId) throw new Error("Conversion cancelled");
           clearOutput();
           state.outputUrl = URL.createObjectURL(blob);
           elements.resultPreview.src = state.outputUrl;
