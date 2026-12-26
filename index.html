@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#f8f8fc" />
-    <meta name="description" content="Resize videos for social platforms with private browser processing or optional fast FFmpeg conversion." />
+    <meta name="description" content="Resize videos for social platforms with intelligent, private browser processing." />
     <meta name="reframe-api-base" content="" />
     <title>reframe — social video, made simple</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
@@ -125,7 +125,7 @@
       <div class="eyebrow"><span class="eyebrow-line"></span>PRIVACY & LIMITS</div>
       <h2>Your video stays yours.</h2>
       <p>Reframe converts your video locally in your browser. Your video is not uploaded to a Reframe server. AI face detection runs on sampled frames and the selected crop is applied during export. The AI model is downloaded from Google public model hosting and cached by your browser.</p>
-      <p>Browser conversion uses your device media decoder and recorder and currently renders at playback speed. Speed depends on your device, browser, source codec, video length and output resolution. Keep this tab open until the download is ready.</p>
+      <p>Browser conversion uses Mediabunny and WebCodecs to decode, resize and encode frames locally, requesting hardware acceleration when available. Speed depends on your device, browser, source codec, video length and output resolution. Keep this tab open until the download is ready.</p>
       <p>Link import supports direct, publicly accessible HTTPS video files. Social-media post pages, private content, DRM-protected media and paywalled sources are not extracted or bypassed. Platform imports require official, authorized integrations. Never paste a link you aren’t authorized to use.</p>
       <button id="privacy-done" class="convert-button dialog-done" type="button">Got it</button>
     </dialog>
