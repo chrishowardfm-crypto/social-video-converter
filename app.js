@@ -613,7 +613,7 @@ async function convertWithBackend(platform, format, width, height) {
   xhr.responseType = "blob";
   xhr.timeout = 15 * 60 * 1000;
   xhr.setRequestHeader("Content-Type", state.file.type || "application/octet-stream");
-  xhr.setRequestHeader("X-File-Name", state.file.name || "source.mp4");
+  xhr.setRequestHeader("X-File-Name", (state.file.name || "source.mp4").replace(/[^a-zA-Z0-9._-]/g, "_"));
   xhr.upload.onprogress = (event) => {
     if (!event.lengthComputable) return;
     const percent = Math.min(35, Math.round((event.loaded / event.total) * 35));
@@ -928,6 +928,8 @@ if (API_BASE) {
   if (intro) intro.textContent = "Resize your video for social platforms. Files are sent to the configured FFmpeg service for faster conversion.";
   const footnote = $(".button-footnote");
   if (footnote) footnote.textContent = "Your video is temporarily processed by the configured conversion server.";
+  const trustNote = $(".trust-row span:last-child");
+  if (trustNote) trustNote.lastChild.textContent = " Server processing";
   const privacyCopy = $("#privacy-dialog");
   if (privacyCopy) {
     const paragraphs = privacyCopy.querySelectorAll("p");
