@@ -163,11 +163,11 @@ async function loadFile(file) {
     return;
   }
   if (file.size > MAX_FILE_BYTES) {
-    showError("This file is larger than the 500 MB browser limit. Try a smaller export to avoid running out of device memory.");
-    return;
+    showError("This file is larger than the 100 MB limit. Try a smaller export or lower the source resolution.");
+    return; 
   }
   if (!file.size) {
-    showError("This video file is empty.");
+    showError("This video file is empty."); 
     return;
   }
   if (state.apiRequest) state.apiRequest.abort();
@@ -253,7 +253,7 @@ async function importDirectUrl(rawUrl) {
         throw new Error(detail.error || "The video service could not import that URL.");
       }
       const blob = await response.blob();
-      if (!blob.size || blob.size > MAX_FILE_BYTES) throw new Error("The imported video is empty or larger than the 500 MB limit.");
+      if (!blob.size || blob.size > MAX_FILE_BYTES) throw new Error("The imported video is empty or larger than the 100 MB limit.");
       const disposition = response.headers.get("content-disposition") || "";
       const filenameMatch = disposition.match(/filename="([^"]+)"/i);
       const filename = filenameMatch?.[1] || "imported-video.mp4";
@@ -285,7 +285,7 @@ async function importDirectUrl(rawUrl) {
     const inferredType = videoMimeFromUrl(finalUrl) || videoMimeFromUrl(url);
     const type = responseType?.startsWith("video/") ? responseType : inferredType || "video/mp4";
     const declaredLength = Number(response.headers.get("content-length"));
-    if (declaredLength > MAX_FILE_BYTES) throw new Error("This link’s video is larger than the 500 MB browser limit.");
+    if (declaredLength > MAX_FILE_BYTES) throw new Error("This link's video is larger than the 100 MB limit.");
     const reader = response.body?.getReader();
     if (!reader) throw new Error("The browser couldn’t read this link. Try downloading the video and choosing it from your device.");
     const chunks = [];
@@ -296,7 +296,7 @@ async function importDirectUrl(rawUrl) {
       received += value.byteLength;
       if (received > MAX_FILE_BYTES) {
         await reader.cancel();
-        throw new Error("This link’s video is larger than the 500 MB browser limit.");
+        throw new Error("This link's video is larger than the 100 MB limit.");
       }
       chunks.push(value);
     }
