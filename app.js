@@ -20,7 +20,6 @@ const state = {
   apiRequest: null,
   framingMode: "smart-fill",
   subjectTrack: [],
-  faceDetector: null,
   analysisWorker: null,
   cancelAnalysisWorker: null,
   worker: null,
@@ -440,24 +439,23 @@ async function analyzeMainSubject(jobId) {
   state.cancelAnalysisWorker = stop;
   const waitForMessage = (expectedType) => new Promise((resolve, reject) => {
     rejectPending = reject;
-    const onMessage = (event) => {
-      const data = event.data || {};
-      if (data.type === "error") {
-        worker.removeEventListener("message", onMessage);
-        rejectPending = null;
-        reject(new Error(data.message || "AI face detection failed."));
-      } else if (data.type === expectedType) {
-        worker.removeEventListener("message", onMessage);
-        rejectPending = null;
-        resolve(data);
-      }
-    };
-    worker.addEventListener("message", onMessage);
-    worker.addEventListener("error", (event) => {
+    const onError = (event) => {
       worker.removeEventListener("message", onMessage);
       rejectPending = null;
       reject(new Error(event.message || "The AI analysis worker stopped unexpectedly."));
-    }, { once: true });
+    };
+    const onMessage = (event) => {
+      const data = event.data || {};
+      if (data.type === "error" || data.type === expectedType) {
+        worker.removeEventListener("message", onMessage);
+        worker.removeEventListener("error", onError);
+        rejectPending = null;
+        if (data.type === "error") reject(new Error(data.message || "AI face detection failed."));
+        else resolve(data);
+      }
+    };
+    worker.addEventListener("message", onMessage);
+    worker.addEventListener("error", onError, { once: true });
   });
   try {
     worker.postMessage({ type: "init" });
@@ -482,19 +480,23 @@ async function analyzeMainSubject(jobId) {
         const bitmap = await createImageBitmap(video);
         const result = await new Promise((resolve, reject) => {
           rejectPending = reject;
+          const onError = (event) => {
+            worker.removeEventListener("message", onMessage);
+            rejectPending = null;
+            reject(new Error(event.message || "The AI analysis worker stopped unexpectedly."));
+          };
           const onMessage = (event) => {
             const data = event.data || {};
-            if (data.type === "error") {
+            if (data.type === "error" || (data.type === "frame-result" && data.index === index)) {
               worker.removeEventListener("message", onMessage);
+              worker.removeEventListener("error", onError);
               rejectPending = null;
-              reject(new Error(data.message || "AI face detection failed."));
-            } else if (data.type === "frame-result" && data.index === index) {
-              worker.removeEventListener("message", onMessage);
-              rejectPending = null;
-              resolve(data);
+              if (data.type === "error") reject(new Error(data.message || "AI face detection failed."));
+              else resolve(data);
             }
           };
           worker.addEventListener("message", onMessage);
+          worker.addEventListener("error", onError, { once: true });
           worker.postMessage({ type: "frame", index, timestamp: time, bitmap }, [bitmap]);
         });
         if (result.point) points.push({ time, x: result.point.x, y: result.point.y });
