@@ -24,7 +24,7 @@ Open <http://localhost:4173>. No build step, backend, package install, API key, 
 
 ## Optional fast backend
 
-See [`backend/README.md`](./backend/README.md) for Docker deployment and API setup. The Render Blueprint is in [`render.yaml`](./render.yaml). After deploying the service, set the `content` value of `meta[name="reframe-api-base"]` in `index.html` to the service HTTPS origin. Leave it blank to keep browser-only conversion. The backend uses native FFmpeg H.264/AAC output with a speed-first preset. Speed depends on server CPU, video codec, resolution, and current load; no fixed conversion time is guaranteed.
+See [`backend/README.md`](./backend/README.md) for Docker deployment and API setup. The Render Blueprint is in [`render.yaml`](./render.yaml) and is configured for Render Free with conservative upload and concurrency limits. After deploying the service, set the `content` value of `meta[name="reframe-api-base"]` in `index.html` to the service HTTPS origin. Leave it blank to keep browser-only conversion. The backend uses native FFmpeg H.264/AAC output with a speed-first preset. Speed depends on server CPU, video codec, resolution, and current load; no fixed conversion time is guaranteed.
 
 ## Important limitations
 
