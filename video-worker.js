@@ -15,7 +15,7 @@ self.onmessage = async (event) => {
   }
   if (message.type !== "convert") return;
 
-  const { jobId, file, width, height, framingMode, subjectTrack, platform, format } = message;
+  const { jobId, file, width, height, framingMode, subjectTrack, platform, format, writable } = message;
   activeJob = jobId;
   let input = null;
   try {
@@ -25,10 +25,17 @@ self.onmessage = async (event) => {
       source: new media.BlobSource(file),
       formats: media.ALL_FORMATS
     });
+    const target = writable
+      ? new media.StreamTarget(writable, { chunked: true, chunkSize: 4 * 1024 * 1024 })
+      : new media.BufferTarget();
     const output = new media.Output({
       format: new media.Mp4OutputFormat(),
-      target: new media.BufferTarget()
+      target
     });
+    let outputSize = 0;
+    if (writable) {
+      output.target.onwrite = (start, end) => { outputSize = Math.max(outputSize, end); };
+    }
     const canvas = new OffscreenCanvas(width, height);
     const context = canvas.getContext("2d", { alpha: false });
     if (!context) throw new Error("Your browser could not create a video rendering surface.");
@@ -107,13 +114,22 @@ self.onmessage = async (event) => {
     };
     await conversion.execute();
     if (cancelledJobs.has(jobId)) return;
-    const buffer = output.target.buffer;
-    if (!buffer || !buffer.byteLength) throw new Error("The encoder returned an empty MP4 file.");
-    self.postMessage({
-      type: "complete", jobId, buffer,
-      width, height, ratio: format.ratio, platform: platform.name,
-      format: format.name, filename: file.name
-    }, [buffer]);
+    if (writable) {
+      if (!outputSize) throw new Error("The encoder returned an empty MP4 file.");
+      self.postMessage({
+        type: "complete", jobId, savedToDisk: true, size: outputSize,
+        width, height, ratio: format.ratio, platform: platform.name,
+        format: format.name, filename: file.name
+      });
+    } else {
+      const buffer = output.target.buffer;
+      if (!buffer || !buffer.byteLength) throw new Error("The encoder returned an empty MP4 file.");
+      self.postMessage({
+        type: "complete", jobId, buffer,
+        width, height, ratio: format.ratio, platform: platform.name,
+        format: format.name, filename: file.name
+      }, [buffer]);
+    }
   } catch (error) {
     if (!cancelledJobs.has(jobId)) {
       self.postMessage({ type: "error", jobId, message: error?.message || "The browser could not complete this video conversion." });
