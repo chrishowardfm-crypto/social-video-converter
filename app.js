@@ -21,6 +21,7 @@ const state = {
   subjectTrack: [],
   faceDetector: null,
   conversion: null,
+  worker: null,
   jobId: 0,
 };
 
@@ -165,10 +166,9 @@ async function loadFile(file) {
   }
   const loadJobId = ++state.jobId;
   state.cancelled = true;
-  if (state.conversion) {
-    const activeConversion = state.conversion;
-    await activeConversion.cancel().catch(() => {});
-    if (state.conversion === activeConversion) state.conversion = null;
+  if (state.worker) {
+    state.worker.terminate();
+    state.worker = null;
     resetProcessingUI();
   }
   if (loadJobId !== state.jobId) return;
@@ -792,120 +792,83 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
   elements.resultSection.classList.add("hidden");
   elements.progressSection.classList.remove("hidden");
   elements.progressLabel.textContent = "Preparing fast local conversion";
-  elements.progressSubtext.textContent = "Loading the browser-native WebCodecs media engine";
+  elements.progressSubtext.textContent = "Starting a background video-processing worker";
   elements.progressFill.style.width = "12%";
   elements.progressTime.textContent = "Preparing…";
 
-  if (!("VideoEncoder" in window) || !("VideoDecoder" in window)) {
-    throw new Error("This browser does not support WebCodecs video encoding. Use a current version of Chrome or Edge.");
+  if (!("VideoEncoder" in window) || !("VideoDecoder" in window) || !("OffscreenCanvas" in window)) {
+    throw new Error("This browser lacks the required WebCodecs or OffscreenCanvas support. Try the latest Chrome or Edge.");
   }
 
-  const media = await import("https://esm.sh/mediabunny@1.66.8");
-  const input = new media.Input({
-    source: new media.BlobSource(state.file),
-    formats: media.ALL_FORMATS
-  });
-  const output = new media.Output({
-    format: new media.Mp4OutputFormat(),
-    target: new media.BufferTarget()
-  });
-  const canvas = typeof OffscreenCanvas !== "undefined"
-    ? new OffscreenCanvas(width, height)
-    : Object.assign(document.createElement("canvas"), { width, height });
-  const context = canvas.getContext("2d", { alpha: false });
-  if (!context) {
-    input.dispose();
-    throw new Error("Your browser could not create a video rendering surface.");
-  }
+  return await new Promise((resolve, reject) => {
+    const worker = new Worker("./video-worker.js", { type: "module" });
+    state.worker = worker;
 
-  const processFrame = (sample) => {
-    const sourceWidth = sample.displayWidth;
-    const sourceHeight = sample.displayHeight;
-    const sourceRatio = sourceWidth / sourceHeight;
-    const targetRatio = width / height;
-
-    context.save();
-    context.clearRect(0, 0, width, height);
-    context.fillStyle = "#111";
-    context.fillRect(0, 0, width, height);
-    context.imageSmoothingEnabled = true;
-    context.imageSmoothingQuality = "high";
-
-    if (state.framingMode === "smart-fill") {
-      const cropWidth = sourceRatio > targetRatio ? sourceHeight * targetRatio : sourceWidth;
-      const cropHeight = sourceRatio > targetRatio ? sourceHeight : sourceWidth / targetRatio;
-      const focus = subjectAt(sample.timestamp);
-      const sx = Math.max(0, Math.min(sourceWidth - cropWidth, focus.x * sourceWidth - cropWidth / 2));
-      const sy = Math.max(0, Math.min(sourceHeight - cropHeight, focus.y * sourceHeight - cropHeight / 2));
-      sample.draw(context, sx, sy, cropWidth, cropHeight, 0, 0, width, height);
-    } else if (state.framingMode === "smart-fit") {
-      context.filter = "blur(24px) brightness(.66)";
-      sample.drawWithFit(context, { fit: "cover" });
-      context.filter = "none";
-      sample.drawWithFit(context, { fit: "contain" });
-    } else {
-      sample.drawWithFit(context, { fit: "contain" });
-    }
-    context.restore();
-    return canvas;
-  };
-
-  let conversion = null;
-  try {
-    conversion = await media.Conversion.init({
-      input,
-      output,
-      tracks: "primary",
-      video: {
-        codec: "avc",
-        quality: new media.Quality("medium"),
-        hardwareAcceleration: "prefer-hardware",
-        forceTranscode: true,
-        frameRate: 30,
-        process: processFrame,
-        processedWidth: width,
-        processedHeight: height
-      }
-    });
-    state.conversion = conversion;
-    if (!conversion.isValid) {
-      const reasons = conversion.discardedTracks.map(item => item.reason).join(", ");
-      throw new Error("This browser cannot encode this video to MP4/H.264. " + reasons);
-    }
-
-    conversion.onProgress = (progress) => {
-      const percent = Math.min(99, Math.round(12 + progress * 87));
-      elements.progressFill.style.width = percent + "%";
-      elements.progressLabel.textContent = "Encoding your video";
-      elements.progressSubtext.textContent = "Resizing, reframing and encoding locally at up to 30 fps";
-      elements.progressTime.textContent = Math.round(progress * 100) + "%";
+    const finish = () => {
+      worker.terminate();
+      if (state.worker === worker) state.worker = null;
     };
 
-    await conversion.execute();
-    if (state.cancelled || jobId !== state.jobId) return;
+    worker.onmessage = (event) => {
+      const data = event.data || {};
+      if (data.jobId !== jobId || jobId !== state.jobId) {
+        finish();
+        resolve();
+        return;
+      }
+      if (data.type === "progress") {
+        const percent = Math.min(99, Math.round(12 + data.progress * 87));
+        elements.progressFill.style.width = percent + "%";
+        elements.progressLabel.textContent = "Encoding your video";
+        elements.progressSubtext.textContent = "Resizing, reframing and encoding locally in the background";
+        elements.progressTime.textContent = Math.round(data.progress * 100) + "%";
+        return;
+      }
+      if (data.type === "complete") {
+        const blob = new Blob([data.buffer], { type: "video/mp4" });
+        clearOutput();
+        state.outputUrl = URL.createObjectURL(blob);
+        elements.resultPreview.src = state.outputUrl;
+        elements.resultSize.textContent = formatBytes(blob.size);
+        elements.resultDimensions.textContent = data.width + " × " + data.height + " · " + data.ratio;
+        elements.resultFormat.textContent = "MP4 · H.264";
+        elements.resultSummary.textContent = data.platform + " · " + data.format;
+        elements.downloadButton.href = state.outputUrl;
+        elements.downloadButton.download = safeFilename(data.filename) + "-" + platform.id + "-" + format.id + ".mp4";
+        elements.progressFill.style.width = "100%";
+        elements.progressSection.classList.add("hidden");
+        elements.resultSection.classList.remove("hidden");
+        finish();
+        resolve();
+        return;
+      }
+      if (data.type === "error") {
+        finish();
+        reject(new Error(data.message));
+      }
+      if (data.type === "cancelled") {
+        finish();
+        resolve();
+      }
+    };
 
-    const buffer = output.target.buffer;
-    if (!buffer || !buffer.byteLength) {
-      throw new Error("The encoder returned an empty MP4 file.");
-    }
+    worker.onerror = (event) => {
+      finish();
+      reject(new Error(event.message || "The background video processor stopped unexpectedly."));
+    };
 
-    const blob = new Blob([buffer], { type: "video/mp4" });
-    clearOutput();
-    state.outputUrl = URL.createObjectURL(blob);
-    elements.resultPreview.src = state.outputUrl;
-    elements.resultSize.textContent = formatBytes(blob.size);
-    elements.resultDimensions.textContent = width + " × " + height + " · " + format.ratio;
-    elements.resultFormat.textContent = "MP4 · H.264";
-    elements.resultSummary.textContent = platform.name + " · " + format.name;
-    elements.downloadButton.href = state.outputUrl;
-    elements.downloadButton.download = safeFilename(state.file.name) + "-" + platform.id + "-" + format.id + ".mp4";
-    elements.progressFill.style.width = "100%";
-    elements.progressSection.classList.add("hidden");
-    elements.resultSection.classList.remove("hidden");
-  } finally {
-    state.conversion = null;
-    input.dispose();
-  }
+    worker.postMessage({
+      type: "convert",
+      jobId,
+      file: state.file,
+      width,
+      height,
+      framingMode: state.framingMode,
+      subjectTrack: state.subjectTrack,
+      platform: { name: platform.name },
+      format: { name: format.name, ratio: format.ratio }
+    });
+  });
 }
 
 async function convertVideo() {
@@ -954,7 +917,10 @@ async function convertVideo() {
 function cancelConversion() {
   state.jobId += 1;
   state.cancelled = true;
-  if (state.conversion) void state.conversion.cancel().catch(() => {});
+  if (state.worker) {
+    state.worker.terminate();
+    state.worker = null;
+  }
   state.conversion = null;
   if (state.apiRequest) state.apiRequest.abort();
   state.apiRequest = null;
