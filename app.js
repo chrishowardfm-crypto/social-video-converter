@@ -419,6 +419,9 @@ async function analyzeMainSubject() {
   const video = elements.sourcePreview;
   const duration = video.duration;
   if (!Number.isFinite(duration) || duration <= 0) return [];
+  elements.progressSection.classList.remove("hidden");
+  elements.formatSection.classList.add("hidden");
+  elements.convertButton.disabled = true;
   elements.progressLabel.textContent = "Finding your subject";
   elements.progressSubtext.textContent = "Checking sampled frames so the crop can follow the main face";
   let detector;
@@ -426,14 +429,20 @@ async function analyzeMainSubject() {
     if (!state.faceDetector) {
       const vision = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
       const fileset = await vision.FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
-      state.faceDetector = await vision.FaceDetector.createFromOptions(fileset, {
+      const detectorOptions = {
         baseOptions: {
-          modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite",
-          delegate: "GPU"
+          modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite"
         },
         runningMode: "VIDEO",
         minDetectionConfidence: 0.45
-      });
+      };
+      try {
+        state.faceDetector = await vision.FaceDetector.createFromOptions(fileset, {
+          ...detectorOptions, baseOptions: { ...detectorOptions.baseOptions, delegate: "GPU" }
+        });
+      } catch {
+        state.faceDetector = await vision.FaceDetector.createFromOptions(fileset, detectorOptions);
+      }
     }
     detector = state.faceDetector;
   } catch {
@@ -806,7 +815,8 @@ async function convertVideo() {
   }
 
   if (state.framingMode === "smart-fill") {
-    state.subjectTrack = await analyzeMainSubject();
+    try { state.subjectTrack = await analyzeMainSubject(); }
+    catch { state.subjectTrack = []; }
     if (state.cancelled) return;
   } else {
     state.subjectTrack = [];
