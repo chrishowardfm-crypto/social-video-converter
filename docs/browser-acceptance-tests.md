@@ -1,8 +1,14 @@
 # Browser acceptance test checklist
 
-These checks exercise the real media pipeline. The Node test suite does **not** replace them: it tests deterministic subject-tracking helpers and JavaScript syntax, not browser decoding, encoding, audio muxing, or disk writes.
+These checks exercise the real media pipeline. The Node test suite does **not** replace them: it tests deterministic subject-tracking helpers and JavaScript syntax, not the full range of browser decoding, encoding, audio muxing, or disk writes.
 
-## Test environment
+## Automated Chromium smoke test
+
+The GitHub Actions workflow `.github/workflows/browser-e2e.yml` launches Chromium, creates a short synthetic WebM clip with video and an audio tone, uploads it through the actual file picker, exports an Instagram portrait MP4 using Proportional Resize, waits for the output preview, and downloads the result. This verifies the main browser worker/export/download path on each pull request and push.
+
+This smoke test uses a synthetic clip and one browser. It does **not** prove Smart Fill/MediaPipe tracking, MOV/phone codec compatibility, audio synchronization quality, large-file File System Access API streaming, cancellation, or Safari/Firefox support.
+
+## Manual test environment
 
 - Use the latest stable Google Chrome or Microsoft Edge on desktop.
 - Serve the repository over http://localhost for local testing, or deploy it to an HTTPS preview. Do not open index.html as a file URL.
@@ -30,6 +36,6 @@ These checks exercise the real media pipeline. The Node test suite does **not** 
 
 ## Record results
 
-For every run, record browser/version, operating system, source container/codec, source size and duration, selected preset/resolution/framing mode, whether the save picker appeared, export duration, output size, audio sync, playback result, and console errors.
+For every manual run, record browser/version, operating system, source container/codec, source size and duration, selected preset/resolution/framing mode, whether the save picker appeared, export duration, output size, audio sync, playback result, and console errors.
 
-Do not mark the release as browser-validated until the core conversion checks and large-file/cancellation checks have been completed on real files in current Chrome and Edge. A successful CI run only confirms the automated syntax and Node unit tests.
+Do not mark the release as fully browser-validated until the manual core conversion checks and large-file/cancellation checks have been completed on real files in current Chrome and Edge. A successful automated Chromium smoke test confirms one synthetic WebM-to-MP4 path, not broad media compatibility.
