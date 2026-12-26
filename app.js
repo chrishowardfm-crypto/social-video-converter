@@ -663,7 +663,7 @@ async function convertWithBackend(platform, format, width, height) {
   };
   xhr.onerror = () => {
     state.apiRequest = null;
-    if (!state.cancelled) showError("Could not reach the conversion server. Check your connection or use browser-only conversion.");
+    if (!state.cancelled) showError("Could not reach the conversion server. Check the service URL and its availability, or clear the API URL setting to use browser-only conversion.");
     resetProcessingUI();
   };
   xhr.ontimeout = () => {
