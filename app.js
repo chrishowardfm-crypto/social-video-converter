@@ -20,7 +20,6 @@ const state = {
   framingMode: "smart-fill",
   subjectTrack: [],
   faceDetector: null,
-  conversion: null,
   worker: null,
   jobId: 0,
 };
@@ -700,7 +699,6 @@ function resetProcessingUI() {
   elements.renderPreview.removeAttribute("src");
   elements.renderPreview.load();
   state.recorder = null;
-  state.conversion = null;
   state.rafId = null;
 }
 
@@ -921,7 +919,6 @@ function cancelConversion() {
     state.worker.terminate();
     state.worker = null;
   }
-  state.conversion = null;
   if (state.apiRequest) state.apiRequest.abort();
   state.apiRequest = null;
   if (state.rafId) cancelAnimationFrame(state.rafId);
