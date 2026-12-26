@@ -970,6 +970,28 @@ async function convertVideo() {
   }
   state.framingMode = elements.framingSelect?.value || "smart-fill";
   if (API_BASE) return convertWithBackend(platform, format, width, height);
+  abortDiskOutput();
+  if (state.file.size >= 40 * 1024 * 1024 && typeof window.showSaveFilePicker === "function" && typeof WritableStream === "function") {
+    try {
+      const suggestedName = safeFilename(state.file.name) + "-" + platform.id + "-" + format.id + ".mp4";
+      const handle = await window.showSaveFilePicker({
+        suggestedName,
+        types: [{ description: "MP4 video", accept: { "video/mp4": [".mp4"] } }]
+      });
+      const diskStream = await handle.createWritable();
+      state.outputFileHandle = handle;
+      state.outputDiskStream = diskStream;
+      state.outputWritable = new WritableStream({
+        write: (chunk) => diskStream.write(chunk),
+        close: () => diskStream.close(),
+        abort: (reason) => diskStream.abort(reason)
+      });
+    } catch (error) {
+      if (error.name === "AbortError") return;
+      showError(error.message || "Could not open a save location for this large video.");
+      return;
+    }
+  }
   if (state.framingMode === "smart-fill") {
     try { state.subjectTrack = await analyzeMainSubject(jobId); }
     catch { state.subjectTrack = []; }
