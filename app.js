@@ -21,6 +21,7 @@ const state = {
   subjectTrack: [],
   faceDetector: null,
   worker: null,
+  cancelWorker: null,
   jobId: 0,
 };
 
@@ -165,11 +166,10 @@ async function loadFile(file) {
   }
   const loadJobId = ++state.jobId;
   state.cancelled = true;
-  if (state.worker) {
-    state.worker.terminate();
-    state.worker = null;
-    resetProcessingUI();
-  }
+  if (state.cancelWorker) state.cancelWorker();
+  else if (state.worker) state.worker.terminate();
+  state.worker = null;
+  resetProcessingUI();
   if (loadJobId !== state.jobId) return;
   if (state.apiRequest) state.apiRequest.abort();
   state.subjectTrack = [];
@@ -802,10 +802,19 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
     const worker = new Worker("./video-worker.js?v=1", { type: "module" });
     state.worker = worker;
 
+    let settled = false;
     const finish = () => {
+      if (settled) return;
+      settled = true;
       worker.terminate();
       if (state.worker === worker) state.worker = null;
+      if (state.cancelWorker === cancelWorker) state.cancelWorker = null;
     };
+    const cancelWorker = () => {
+      finish();
+      reject(new Error("Conversion cancelled"));
+    };
+    state.cancelWorker = cancelWorker;
 
     worker.onmessage = (event) => {
       const data = event.data || {};
@@ -915,10 +924,9 @@ async function convertVideo() {
 function cancelConversion() {
   state.jobId += 1;
   state.cancelled = true;
-  if (state.worker) {
-    state.worker.terminate();
-    state.worker = null;
-  }
+  if (state.cancelWorker) state.cancelWorker();
+  else if (state.worker) state.worker.terminate();
+  state.worker = null;
   if (state.apiRequest) state.apiRequest.abort();
   state.apiRequest = null;
   if (state.rafId) cancelAnimationFrame(state.rafId);
