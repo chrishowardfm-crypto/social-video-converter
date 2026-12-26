@@ -786,7 +786,10 @@ async function convertWithMediabunny(platform, format, width, height) {
   elements.progressFill.style.width = "12%";
   elements.progressTime.textContent = "Preparing…";
 
-  const media = await import("https://esm.sh/mediabunny@1.25.0");
+  if (!("VideoEncoder" in window) || !("VideoDecoder" in window)) {
+    throw new Error("This browser does not support WebCodecs video encoding. Use the latest Chrome or Edge for fast MP4 conversion.");
+  }
+  const media = await import("https://esm.sh/mediabunny@1.66.8");
   const input = new media.Input({
     source: new media.BlobSource(state.file),
     formats: media.ALL_FORMATS
