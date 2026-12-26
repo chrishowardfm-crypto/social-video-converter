@@ -2,7 +2,7 @@ import { PLATFORMS, getFormatDimensions } from "./platforms.js";
 
 const API_BASE = (document.querySelector('meta[name="reframe-api-base"]')?.content || "").trim().replace(/\/+$/, "");
 
-const MAX_FILE_BYTES = 500 * 1024 * 1024;
+const MAX_FILE_BYTES = 100 * 1024 * 1024;
 const ALLOWED_EXTENSIONS = /\.(mp4|mov|webm|m4v|mkv|ogv|ogg)(?:$|[?#])/i;
 const state = {
   file: null,
