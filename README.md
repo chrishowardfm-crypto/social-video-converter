@@ -17,12 +17,13 @@ Open <http://localhost:4173>. No build step, backend, package install, API key, 
 - Local video selection, drag-and-drop, metadata inspection, preview, and download.
 - Direct public video URL import when the source allows browser CORS access, including signed or extensionless CDN URLs when the response identifies a video. Standard HTTP redirects are followed. Social post pages, private/DRM media, and protected downloads are not supported.
 - YouTube, Instagram, TikTok, Snapchat, and Facebook shape presets, maintained in [`platforms.js`](./platforms.js).
-- Per-preset resolution options and MP4/H.264 output through Mediabunny + WebCodecs. Hardware acceleration is requested when available.
+- Per-preset resolution options and MP4/H.264 output through Mediabunny + WebCodecs, running in a dedicated module Web Worker with `OffscreenCanvas` so frame rendering and encoding do not occupy the page's main JavaScript thread. Hardware acceleration is requested when available.
 - Three framing modes: AI Smart Fill (MediaPipe face detection samples the video and tracks the largest detected face), Smart Fit (full frame over blurred fill), and Proportional Resize (full frame with letterboxing).
 - Subject coordinates are smoothed and interpolated between analysis samples to reduce crop jitter. If the model cannot load or no face is found, Smart Fill safely falls back to a centered crop.
+- The worker reports conversion progress and is terminated on cancellation or when a new source file is selected. The output is currently capped at 30 fps for predictable export load and file size.
 ## Important limitations
 
-Video decode/encode uses Mediabunny over WebCodecs and requests hardware acceleration where available. Audio tracks are retained. Actual speed varies with device, browser, codec, duration and resolution. The MP4 output is assembled in browser memory, so very large exports can exhaust memory; large videos and 4K output may be slow on phones. A higher output size does not restore source detail.
+Video decode/encode runs in a dedicated worker using Mediabunny over WebCodecs and requests hardware acceleration where available. Audio tracks are retained. Actual speed varies with device, browser, codec, duration and resolution. The MP4 output is assembled in browser memory, so very large exports can exhaust memory; large videos and 4K output may be slow on phones. A higher output size does not restore source detail.
 
 Reframe currently detects faces (not arbitrary objects), samples their positions, and follows the largest detected face during Smart Fill. It does not yet perform full-body/object tracking, caption recognition, scene-aware reframing, or generative background extension. The export pipeline uses Mediabunny's conversion API with a custom per-frame crop callback. H.264 output requires WebCodecs support in the browser.
 
