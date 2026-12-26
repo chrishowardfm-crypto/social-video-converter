@@ -300,7 +300,7 @@ function fileNameFromUrl(url) {
 }
 
 function videoMimeFromUrl(url) {
-  const extension = (url.pathname.match(/\\.([a-z0-9]+)$/i)?.[1] || "").toLowerCase();
+  const extension = (url.pathname.match(/\.([a-z0-9]+)$/i)?.[1] || "").toLowerCase();
   return ({
     mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime",
     webm: "video/webm", ogv: "video/ogg", ogg: "video/ogg", mkv: "video/x-matroska",
