@@ -148,7 +148,7 @@ function runFfmpeg(input, output, width, height, fps) {
       "-filter_complex", filter, "-map", "[v]", "-map", "0:a?",
       "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24",
       "-threads", "0", "-r", String(fps), "-pix_fmt", "yuv420p",
-      "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", "-shortest", output,
+      "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", output,
     ];
     const child = spawn("ffmpeg", args, { stdio: ["ignore", "ignore", "pipe"] });
     let errorText = "";
