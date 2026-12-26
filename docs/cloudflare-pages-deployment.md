@@ -1,0 +1,45 @@
+# Deploy Reframe to Cloudflare Pages
+
+Reframe is a static browser application. Cloudflare Pages can serve it directly; no Render service, Node backend, database, environment variable, or build step is required for the browser-only converter.
+
+## Before deployment
+
+1. Confirm the latest feature branch changes are merged into the repository's deployment branch (normally main). The current implementation pull request is still a draft and is not automatically deployed by this guide.
+2. Complete the real-browser checks in [browser-acceptance-tests.md](./browser-acceptance-tests.md). In particular, test MP4 output, audio synchronization, the large-file save picker and cancellation in current Chrome and Edge.
+3. Confirm the public repository root contains index.html, app.js, video-worker.js, analysis-worker.js, subject-tracking.js, platforms.js, styles.css, favicon.svg, and the Cloudflare Pages _headers file.
+
+## Create the Pages project
+
+1. Sign in to the Cloudflare dashboard and open **Workers & Pages**.
+2. Choose **Create application** then **Pages** then **Connect to Git**.
+3. Authorize GitHub access and select `chrishowardfm-crypto/social-video-converter`.
+4. Select the production branch (normally `main`). Do not select the feature branch as production unless you intentionally want an unmerged preview.
+5. Set the framework preset to **None**.
+6. Leave the build command empty. If the dashboard requires a value, use no build command rather than `npm run build`.
+7. Set the build output directory to `/` (the repository root).
+8. Save and deploy.
+
+Cloudflare Pages should publish the static files directly. The repository's `_headers` file adds basic browser security headers and conservative cache settings. It deliberately does not enable cross-origin isolation headers because third-party model/runtime assets and browser codec behavior still need real-browser verification.
+
+## Verify the live site
+
+After deployment:
+
+1. Open the generated `*.pages.dev` HTTPS URL.
+2. Confirm the page loads without console errors and the stylesheet, favicon, app module, and worker modules return successfully.
+3. Select a small authorized MP4, export it, download it, and play the result.
+4. Complete the full [browser acceptance checklist](./browser-acceptance-tests.md), including a source over 40 MB and cancellation during an export.
+5. Test the same workflows on desktop Chrome and Edge. Test Safari and Firefox separately before advertising support.
+6. Check the browser Network panel: the source video should be processed locally and should not be sent to a Reframe application server. The MediaPipe runtime/model are fetched from their public hosting locations.
+
+## Custom domain (optional)
+
+In the Cloudflare Pages project, open **Custom domains**, add a domain you control, and follow Cloudflare's DNS instructions. Wait for the HTTPS certificate to become active, then repeat the smoke tests using the custom domain.
+
+## Deployment notes
+
+- Cloudflare Pages hosts the app; conversion runs on each visitor's device.
+- No Cloudflare Worker, Pages Function, secrets, or server-side video storage is required for this design.
+- The File System Access API path requires a secure context and supported browser. Browsers without it use the in-memory fallback.
+- A successful Pages deployment proves that static files are hosted; it does not prove that every input codec or browser export path works.
+- Deploy from `main` after the pull request is reviewed and merged. Keep feature previews separate from production.
