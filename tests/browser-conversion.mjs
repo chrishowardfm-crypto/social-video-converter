@@ -77,7 +77,16 @@ try {
   await page.locator("#framing-select").selectOption("proportional");
   await page.locator("#convert-button").click();
 
-  await page.waitForFunction(() => !document.querySelector("#result-section").classList.contains("hidden"), undefined, { timeout: 180000 });
+  await page.waitForFunction(() => {
+    const result = document.querySelector("#result-section");
+    const error = document.querySelector("#error-message");
+    return (result && !result.classList.contains("hidden")) || (error && !error.classList.contains("hidden"));
+  }, undefined, { timeout: 180000 });
+  const conversionError = await page.locator("#error-message").textContent();
+  if (conversionError?.trim()) throw new Error("Conversion UI reported: " + conversionError.trim());
+  if (await page.locator("#result-section").evaluate(el => el.classList.contains("hidden"))) {
+    throw new Error("Conversion ended without a result preview.");
+  }
   await page.waitForFunction(() => {
     const video = document.querySelector("#result-preview");
     return video && video.readyState >= 1 && video.videoWidth > 0;
