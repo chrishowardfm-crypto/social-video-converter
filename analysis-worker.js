@@ -17,9 +17,9 @@ self.onmessage = async (event) => {
         runningMode: "VIDEO",
         minDetectionConfidence: 0.45
       };
+      lastPoint = null;
       try {
-        lastPoint = null;
-      detector = await vision.FaceDetector.createFromOptions(fileset, {
+        detector = await vision.FaceDetector.createFromOptions(fileset, {
           ...options,
           baseOptions: { ...options.baseOptions, delegate: "GPU" }
         });
