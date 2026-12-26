@@ -781,14 +781,15 @@ async function convertWithMediabunny(platform, format, width, height) {
   elements.formatSection.classList.add("hidden");
   elements.resultSection.classList.add("hidden");
   elements.progressSection.classList.remove("hidden");
-  elements.progressLabel.textContent = "Preparing hardware-accelerated conversion";
+  elements.progressLabel.textContent = "Preparing fast local conversion";
   elements.progressSubtext.textContent = "Loading the browser-native WebCodecs media engine";
   elements.progressFill.style.width = "12%";
   elements.progressTime.textContent = "Preparing…";
 
   if (!("VideoEncoder" in window) || !("VideoDecoder" in window)) {
-    throw new Error("This browser does not support WebCodecs video encoding. Use the latest Chrome or Edge for fast MP4 conversion.");
+    throw new Error("This browser does not support WebCodecs video encoding. Use a current version of Chrome or Edge.");
   }
+
   const media = await import("https://esm.sh/mediabunny@1.66.8");
   const input = new media.Input({
     source: new media.BlobSource(state.file),
@@ -802,13 +803,17 @@ async function convertWithMediabunny(platform, format, width, height) {
     ? new OffscreenCanvas(width, height)
     : Object.assign(document.createElement("canvas"), { width, height });
   const context = canvas.getContext("2d", { alpha: false });
-  if (!context) throw new Error("Your browser could not create a video rendering surface.");
+  if (!context) {
+    input.dispose();
+    throw new Error("Your browser could not create a video rendering surface.");
+  }
 
   const processFrame = (sample) => {
     const sourceWidth = sample.displayWidth;
     const sourceHeight = sample.displayHeight;
     const sourceRatio = sourceWidth / sourceHeight;
     const targetRatio = width / height;
+
     context.save();
     context.clearRect(0, 0, width, height);
     context.fillStyle = "#111";
@@ -835,55 +840,67 @@ async function convertWithMediabunny(platform, format, width, height) {
     return canvas;
   };
 
-  const conversion = await media.Conversion.init({
-    input,
-    output,
-    tracks: "primary",
-    video: {
-      codec: "avc",
-      quality: new media.Quality("medium"),
-      hardwareAcceleration: "prefer-hardware",
-      forceTranscode: true,
-      process: processFrame,
-      processedWidth: width,
-      processedHeight: height
+  let conversion = null;
+  try {
+    conversion = await media.Conversion.init({
+      input,
+      output,
+      tracks: "primary",
+      video: {
+        codec: "avc",
+        quality: new media.Quality("medium"),
+        hardwareAcceleration: "prefer-hardware",
+        forceTranscode: true,
+        frameRate: 30,
+        process: processFrame,
+        processedWidth: width,
+        processedHeight: height
+      }
+    });
+    state.conversion = conversion;
+    if (!conversion.isValid) {
+      const reasons = conversion.discardedTracks.map(item => item.reason).join(", ");
+      throw new Error("This browser cannot encode this video to MP4/H.264. " + reasons);
     }
-  });
-  state.conversion = conversion;
-  if (!conversion.isValid) {
-    const reasons = conversion.discardedTracks.map(item => item.reason).join(", ");
-    throw new Error("This browser cannot encode this video to MP4/H.264. " + reasons);
+
+    conversion.onProgress = (progress) => {
+      const percent = Math.min(99, Math.round(12 + progress * 87));
+      elements.progressFill.style.width = percent + "%";
+      elements.progressLabel.textContent = "Encoding your video";
+      elements.progressSubtext.textContent = "Resizing, reframing and encoding locally at up to 30 fps";
+      elements.progressTime.textContent = Math.round(progress * 100) + "%";
+    };
+
+    await conversion.execute();
+    if (state.cancelled) return;
+
+    const buffer = output.target.buffer;
+    if (!buffer || !buffer.byteLength) {
+      throw new Error("The encoder returned an empty MP4 file.");
+    }
+
+    const blob = new Blob([buffer], { type: "video/mp4" });
+    clearOutput();
+    state.outputUrl = URL.createObjectURL(blob);
+    elements.resultPreview.src = state.outputUrl;
+    elements.resultSize.textContent = formatBytes(blob.size);
+    elements.resultDimensions.textContent = width + " × " + height + " · " + format.ratio;
+    elements.resultFormat.textContent = "MP4 · H.264";
+    elements.resultSummary.textContent = platform.name + " · " + format.name;
+    elements.downloadButton.href = state.outputUrl;
+    elements.downloadButton.download = safeFilename(state.file.name) + "-" + platform.id + "-" + format.id + ".mp4";
+    elements.progressFill.style.width = "100%";
+    elements.progressSection.classList.add("hidden");
+    elements.resultSection.classList.remove("hidden");
+  } finally {
+    state.conversion = null;
+    input.dispose();
   }
-  conversion.onProgress = (progress) => {
-    const percent = Math.min(99, Math.round(12 + progress * 87));
-    elements.progressFill.style.width = percent + "%";
-    elements.progressLabel.textContent = "Encoding your video";
-    elements.progressSubtext.textContent = "WebCodecs is decoding, resizing and encoding frames locally";
-    elements.progressTime.textContent = Math.round(progress * 100) + "%";
-  };
-  await conversion.execute();
-  if (state.cancelled) return;
-  const buffer = output.target.buffer;
-  if (!buffer || !buffer.byteLength) throw new Error("The encoder returned an empty MP4 file.");
-  const blob = new Blob([buffer], { type: "video/mp4" });
-  clearOutput();
-  state.outputUrl = URL.createObjectURL(blob);
-  elements.resultPreview.src = state.outputUrl;
-  elements.resultSize.textContent = formatBytes(blob.size);
-  elements.resultDimensions.textContent = width + " × " + height + " · " + format.ratio;
-  elements.resultFormat.textContent = "MP4 · H.264";
-  elements.resultSummary.textContent = platform.name + " · " + format.name;
-  elements.downloadButton.href = state.outputUrl;
-  elements.downloadButton.download = safeFilename(state.file.name) + "-" + platform.id + "-" + format.id + ".mp4";
-  elements.progressFill.style.width = "100%";
-  elements.progressSection.classList.add("hidden");
-  elements.resultSection.classList.remove("hidden");
-  state.conversion = null;
-  input.dispose();
 }
 
 async function convertVideo() {
   clearError();
+  state.cancelled = false;
   const platform = PLATFORMS.find((item) => item.id === state.platform);
   const format = platform?.formats.find((item) => item.id === state.format);
   if (!state.file || !platform || !format) {
@@ -919,130 +936,6 @@ async function convertVideo() {
   }
   return;
 
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext("2d", { alpha: false });
-  if (!context) {
-    showError("Your browser couldn’t create a video rendering surface.");
-    return;
-  }
-  const video = elements.renderPreview;
-  video.pause();
-  video.src = state.sourceUrl;
-  video.load();
-  video.muted = false;
-  video.playsInline = true;
-  let canvasStream;
-  let capture = null;
-  let audioContext = null;
-  try {
-    canvasStream = canvas.captureStream(30);
-    if (AudioContextClass) {
-      audioContext = state.audioContext || new AudioContextClass();
-      state.audioContext = audioContext;
-      if (!state.audioSource) state.audioSource = audioContext.createMediaElementSource(video);
-      state.audioSource.disconnect();
-      const destination = audioContext.createMediaStreamDestination();
-      state.audioDestination = destination;
-      state.audioSource.connect(destination);
-      for (const track of destination.stream.getAudioTracks()) canvasStream.addTrack(track);
-    } else {
-      capture = video.captureStream ? video.captureStream() : video.mozCaptureStream();
-      for (const track of capture.getAudioTracks()) canvasStream.addTrack(track);
-    }
-    if (!canvasStream.getVideoTracks().length) {
-      throw new Error("Your browser couldn’t capture the converted frames.");
-    }
-
-    await audioContext?.resume();
-    const recorder = new MediaRecorder(canvasStream, {
-      mimeType: selectedType.mime,
-      videoBitsPerSecond: Math.min(35_000_000, Math.max(2_500_000, Math.round(width * height * 0.004))),
-      audioBitsPerSecond: 192_000,
-    });
-    const chunks = [];
-    state.recorder = recorder;
-    state.cancelled = false;
-    elements.convertButton.disabled = true;
-    elements.formatSection.classList.add("hidden");
-    elements.resultSection.classList.add("hidden");
-    elements.progressSection.classList.remove("hidden");
-    elements.progressLabel.textContent = "Rendering your video";
-    const framingName = state.framingMode === "smart-fill" ? "AI subject-following crop" : state.framingMode === "smart-fit" ? "Full-frame blurred fit" : "Proportional resize";
-    elements.progressSubtext.textContent = `${framingName} · ${width} × ${height} · processing locally`;
-    elements.progressFill.style.width = "0%";
-    recorder.ondataavailable = (event) => {
-      if (event.data.size) chunks.push(event.data);
-    };
-    recorder.onerror = () => {
-      state.cancelled = true;
-      if (state.rafId) cancelAnimationFrame(state.rafId);
-      canvasStream.getTracks().forEach((track) => track.stop());
-      capture?.getTracks().forEach((track) => track.stop());
-      state.audioSource?.disconnect();
-      state.audioDestination = null;
-      showError("Video encoding stopped unexpectedly. Try a lower resolution or another output format.");
-      resetProcessingUI();
-    };
-    recorder.onstop = () => {
-      canvasStream.getTracks().forEach((track) => track.stop());
-      capture?.getTracks().forEach((track) => track.stop());
-      state.audioSource?.disconnect();
-      state.audioDestination = null;
-      void finishRecorder(recorder, chunks, recorder.mimeType, width, height, platform, format, video.duration)
-        .catch((error) => {
-          showError(error.message || "Couldn’t finalize the converted video.");
-          resetProcessingUI();
-        });
-    };
-    const draw = () => {
-      if (state.cancelled || recorder.state !== "recording") return;
-      makeCanvasFrame(video, context, width, height);
-      const progress = video.duration ? Math.min(100, (video.currentTime / video.duration) * 100) : 0;
-      elements.progressFill.style.width = `${progress}%`;
-      elements.progressTime.textContent = `${formatTime(video.currentTime)} / ${formatTime(video.duration)}`;
-      state.rafId = requestAnimationFrame(draw);
-    };
-    await new Promise((resolve, reject) => {
-      if (video.readyState >= 2) return resolve();
-      video.addEventListener("loadeddata", resolve, { once: true });
-      video.addEventListener("error", () => reject(new Error("The video could not be decoded for conversion.")), { once: true });
-    });
-    if (video.currentTime !== 0) {
-      const seeked = new Promise((resolve) => video.addEventListener("seeked", resolve, { once: true }));
-      video.currentTime = 0;
-      await seeked;
-    }
-    makeCanvasFrame(video, context, width, height);
-    video.onended = () => {
-      if (recorder.state === "recording") {
-        elements.progressFill.style.width = "100%";
-        elements.progressTime.textContent = `${formatTime(video.duration)} / ${formatTime(video.duration)}`;
-        elements.progressLabel.textContent = "Finishing the file…";
-        recorder.stop();
-      }
-    };
-    recorder.start(1000);
-    state.rafId = requestAnimationFrame(draw);
-    try {
-      await video.play();
-    } catch (error) {
-      if (recorder.state === "recording") recorder.stop();
-      throw new Error(`Playback could not start: ${error.message}`);
-    }
-  } catch (error) {
-    const wasCancelled = state.cancelled;
-    state.cancelled = true;
-    if (state.rafId) cancelAnimationFrame(state.rafId);
-    if (state.recorder?.state === "recording") state.recorder.stop();
-    canvasStream?.getTracks().forEach((track) => track.stop());
-    capture?.getTracks().forEach((track) => track.stop());
-    state.audioSource?.disconnect();
-    state.audioDestination = null;
-    if (!wasCancelled) showError(error.message || "This browser couldn’t start video conversion. Try Chrome, Edge, or Firefox.");
-    resetProcessingUI();
-  }
 }
 
 function cancelConversion() {
