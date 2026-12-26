@@ -22,6 +22,9 @@ const state = {
   subjectTrack: [],
   analysisWorker: null,
   cancelAnalysisWorker: null,
+  outputFileHandle: null,
+  outputDiskStream: null,
+  outputWritable: null,
   worker: null,
   cancelWorker: null,
   jobId: 0,
@@ -168,6 +171,7 @@ async function loadFile(file) {
   }
   const loadJobId = ++state.jobId;
   state.cancelled = true;
+  abortDiskOutput();
   if (state.cancelAnalysisWorker) state.cancelAnalysisWorker();
   if (state.cancelWorker) state.cancelWorker();
   else if (state.worker) state.worker.terminate();
@@ -206,6 +210,16 @@ async function loadFile(file) {
   };
   elements.sourcePreview.onerror = () => showError("Your browser can’t decode this video. Try an H.264 MP4 or WebM file in a current desktop browser.");
   setCodecOptions();
+}
+
+function abortDiskOutput() {
+  const stream = state.outputDiskStream;
+  state.outputDiskStream = null;
+  state.outputFileHandle = null;
+  state.outputWritable = null;
+  if (stream) {
+    try { stream.abort(new Error("Video export cancelled")).catch(() => {}); } catch {}
+  }
 }
 
 function cleanupSource() {
@@ -957,6 +971,7 @@ async function convertVideo() {
 function cancelConversion() {
   state.jobId += 1;
   state.cancelled = true;
+  abortDiskOutput();
   if (state.cancelAnalysisWorker) state.cancelAnalysisWorker();
   if (state.cancelWorker) state.cancelWorker();
   else if (state.worker) state.worker.terminate();
