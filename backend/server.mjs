@@ -37,7 +37,8 @@ function cors(req, res) {
   return true;
 }
 function limited(req) {
-  const ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "unknown").split(",")[0].trim();
+  const forwarded = String(req.headers["x-forwarded-for"] || "");
+  const ip = forwarded ? forwarded.split(",").at(-1).trim() : (req.socket.remoteAddress || "unknown");
   const now = Date.now();
   const item = rate.get(ip) || { start: now, count: 0 };
   if (now - item.start > 3600000) { item.start = now; item.count = 0; }
