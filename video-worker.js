@@ -90,7 +90,7 @@ self.onmessage = async (event) => {
       video: {
         codec: "avc",
         quality: new media.Quality("medium"),
-        hardwareAcceleration: "prefer-hardware",
+        hardwareAcceleration: "no-preference",
         forceTranscode: true,
         frameRate: 30,
         process: processFrame,
