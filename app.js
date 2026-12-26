@@ -232,21 +232,22 @@ async function importDirectUrl(rawUrl) {
     showError("Local and private-network addresses aren’t accepted. Use a publicly accessible video URL.");
     return;
   }
-  if (!ALLOWED_EXTENSIONS.test(url.pathname) && !url.pathname.includes(".")) {
-    showError("This doesn’t look like a direct video file URL. Social post pages and stream URLs aren’t supported.");
-    return;
-  }
+  // Some legitimate CDN links use opaque paths or signed query strings.
+  // Validate the response MIME type after fetching instead of requiring a file suffix.
   elements.importButton.disabled = true;
   elements.importButton.setAttribute("aria-label", "Importing video");
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 45_000);
   try {
-    const response = await fetch(url.href, { mode: "cors", credentials: "omit", redirect: "error", signal: controller.signal });
+    const response = await fetch(url.href, { mode: "cors", credentials: "omit", redirect: "follow", signal: controller.signal });
     if (!response.ok) throw new Error(`The video host returned HTTP ${response.status}.`);
-    const type = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
-    if (type && !type.startsWith("video/") && type !== "application/octet-stream" && type !== "binary/octet-stream") {
+    const responseType = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+    if (responseType && !responseType.startsWith("video/") && responseType !== "application/octet-stream" && responseType !== "binary/octet-stream") {
       throw new Error("The link points to a web page or unsupported file, not a video.");
     }
+    const finalUrl = new URL(response.url || url.href);
+    const inferredType = videoMimeFromUrl(finalUrl) || videoMimeFromUrl(url);
+    const type = responseType?.startsWith("video/") ? responseType : inferredType || "video/mp4";
     const declaredLength = Number(response.headers.get("content-length"));
     if (declaredLength > MAX_FILE_BYTES) throw new Error("This link’s video is larger than the 500 MB browser limit.");
     const reader = response.body?.getReader();
@@ -263,7 +264,8 @@ async function importDirectUrl(rawUrl) {
       }
       chunks.push(value);
     }
-    const file = new File(chunks, fileNameFromUrl(url) || "imported-video", { type: type || "video/mp4" });
+    const fileName = fileNameFromUrl(finalUrl) || fileNameFromUrl(url) || `imported-video.${extensionForMime(type)}`;
+    const file = new File(chunks, fileName, { type });
     await loadFile(file);
     elements.urlInput.value = "";
   } catch (error) {
@@ -292,14 +294,34 @@ function isPrivateOrLocalHost(hostname) {
 }
 
 function fileNameFromUrl(url) {
-  const name = decodeURIComponent(url.pathname.split("/").pop() || "");
+  let name = url.pathname.split("/").pop() || "";
+  try { name = decodeURIComponent(name); } catch { /* Keep the encoded filename. */ }
   return name && ALLOWED_EXTENSIONS.test(name) ? name : "";
+}
+
+function videoMimeFromUrl(url) {
+  const extension = (url.pathname.match(/\\.([a-z0-9]+)$/i)?.[1] || "").toLowerCase();
+  return ({
+    mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime",
+    webm: "video/webm", ogv: "video/ogg", ogg: "video/ogg", mkv: "video/x-matroska",
+  })[extension] || "";
+}
+
+function extensionForMime(mime) {
+  if (mime.includes("quicktime")) return "mov";
+  if (mime.includes("webm")) return "webm";
+  if (mime.includes("ogg")) return "ogv";
+  if (mime.includes("matroska")) return "mkv";
+  return "mp4";
 }
 
 function createCanvasFrame(video, context, width, height) {
   const sourceWidth = video.videoWidth;
   const sourceHeight = video.videoHeight;
+  if (!sourceWidth || !sourceHeight) throw new Error("The source video has no readable frame dimensions.");
   context.save();
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = "high";
   context.clearRect(0, 0, width, height);
   context.fillStyle = "#111";
   context.fillRect(0, 0, width, height);
@@ -557,7 +579,8 @@ async function convertVideo() {
     showError("That output size is too large for this browser converter. Choose a lower resolution.");
     return;
   }
-  if (!window.AudioContext && !elements.renderPreview.captureStream && !elements.renderPreview.mozCaptureStream) {
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass && !elements.renderPreview.captureStream && !elements.renderPreview.mozCaptureStream) {
     showError("This browser can’t capture video audio. Try a recent version of Chrome, Edge, or Firefox.");
     return;
   }
@@ -581,8 +604,8 @@ async function convertVideo() {
   let audioContext = null;
   try {
     canvasStream = canvas.captureStream(30);
-    if (window.AudioContext) {
-      audioContext = state.audioContext || new AudioContext();
+    if (AudioContextClass) {
+      audioContext = state.audioContext || new AudioContextClass();
       state.audioContext = audioContext;
       if (!state.audioSource) state.audioSource = audioContext.createMediaElementSource(video);
       state.audioSource.disconnect();
@@ -651,16 +674,12 @@ async function convertVideo() {
       video.addEventListener("loadeddata", resolve, { once: true });
       video.addEventListener("error", () => reject(new Error("The video could not be decoded for conversion.")), { once: true });
     });
-    video.currentTime = 0;
-    makeCanvasFrame(video, context, width, height);
-    recorder.start(1000);
-    state.rafId = requestAnimationFrame(draw);
-    try {
-      await video.play();
-    } catch (error) {
-      if (recorder.state === "recording") recorder.stop();
-      throw new Error(`Playback could not start: ${error.message}`);
+    if (video.currentTime !== 0) {
+      const seeked = new Promise((resolve) => video.addEventListener("seeked", resolve, { once: true }));
+      video.currentTime = 0;
+      await seeked;
     }
+    makeCanvasFrame(video, context, width, height);
     video.onended = () => {
       if (recorder.state === "recording") {
         elements.progressFill.style.width = "100%";
@@ -669,6 +688,14 @@ async function convertVideo() {
         recorder.stop();
       }
     };
+    recorder.start(1000);
+    state.rafId = requestAnimationFrame(draw);
+    try {
+      await video.play();
+    } catch (error) {
+      if (recorder.state === "recording") recorder.stop();
+      throw new Error(`Playback could not start: ${error.message}`);
+    }
   } catch (error) {
     const wasCancelled = state.cancelled;
     state.cancelled = true;
