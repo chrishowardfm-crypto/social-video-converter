@@ -2,7 +2,7 @@ name: Validate converter
 on:
   pull_request:
   push:
-    branches: [main, "fix/**"]
+    branches: [main, "fix/**", "feature/**"]
 jobs:
   test:
     runs-on: ubuntu-latest
