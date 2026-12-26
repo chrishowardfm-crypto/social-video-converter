@@ -12,5 +12,6 @@ jobs:
         with:
           node-version: 22
       - run: node --check app.js
+      - run: node --check video-worker.js
       - run: node --check backend/server.mjs
       - run: npm test
