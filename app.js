@@ -463,14 +463,31 @@ async function analyzeMainSubject(jobId) {
         });
       }
       const result = detector.detectForVideo(video, Math.round(time * 1000));
-      const best = (result.detections || []).filter(item => item.boundingBox)
-        .sort((a,b) => b.boundingBox.width*b.boundingBox.height-a.boundingBox.width*a.boundingBox.height)[0];
+      const candidates = (result.detections || []).filter(item => item.boundingBox).map((item) => {
+        const box = item.boundingBox;
+        return {
+          area: box.width * box.height,
+          x: Math.max(0.02, Math.min(0.98, (box.originX + box.width / 2) / video.videoWidth)),
+          y: Math.max(0.02, Math.min(0.98, (box.originY + box.height / 2) / video.videoHeight))
+        };
+      });
+      const previous = points[points.length - 1];
+      // Prefer continuity over blindly switching to a larger face in the background.
+      // If the previous subject disappears, the area term lets a new face take over.
+      const best = candidates.sort((a, b) => {
+        const score = (candidate) => {
+          const distance = previous ? Math.hypot(candidate.x - previous.x, candidate.y - previous.y) : 0;
+          const continuity = previous ? Math.max(0.12, 1 - distance * 1.8) : 1;
+          return Math.sqrt(candidate.area) * (0.45 + 0.55 * continuity);
+        };
+        return score(b) - score(a);
+      })[0];
       if (best) {
-        const box = best.boundingBox;
+        const alpha = previous ? 0.58 : 1;
         points.push({
           time,
-          x: Math.max(0.05, Math.min(0.95, (box.originX + box.width / 2) / video.videoWidth)),
-          y: Math.max(0.05, Math.min(0.95, (box.originY + box.height / 2) / video.videoHeight))
+          x: previous ? previous.x * (1 - alpha) + best.x * alpha : best.x,
+          y: previous ? previous.y * (1 - alpha) + best.y * alpha : best.y
         });
       }
       elements.progressFill.style.width = `${Math.round(((index + 1) / (count + 1)) * 12)}%`;
@@ -483,9 +500,10 @@ async function analyzeMainSubject(jobId) {
       });
     }
   }
+  // Smooth the selected track once more to suppress frame-to-frame detector noise.
   for (let i = 1; i < points.length; i++) {
-    points[i].x = points[i - 1].x * 0.35 + points[i].x * 0.65;
-    points[i].y = points[i - 1].y * 0.35 + points[i].y * 0.65;
+    points[i].x = points[i - 1].x * 0.25 + points[i].x * 0.75;
+    points[i].y = points[i - 1].y * 0.25 + points[i].y * 0.75;
   }
   return points;
 }
@@ -799,7 +817,7 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
   }
 
   return await new Promise((resolve, reject) => {
-    const worker = new Worker("./video-worker.js?v=1", { type: "module" });
+    const worker = new Worker("./video-worker.js?v=2", { type: "module" });
     state.worker = worker;
 
     let settled = false;
