@@ -12,11 +12,12 @@ import { spawn } from "node:child_process";
 
 const pipe = promisify(pipeline);
 const PORT = Number(process.env.PORT || 8080);
-const MAX_BYTES = 500 * 1024 * 1024;
+const MAX_BYTES = Number(process.env.REFRAME_MAX_UPLOAD_MB || 100) * 1024 * 1024;
+const MAX_OUTPUT_PIXELS = Number(process.env.REFRAME_MAX_OUTPUT_PIXELS || 1920 * 1920);
 const MAX_JOB_MS = 15 * 60 * 1000;
 const ALLOWED_ORIGIN = process.env.REFRAME_ALLOWED_ORIGIN || "https://chrishowardfm-crypto.github.io";
-const MAX_CONCURRENT = Number(process.env.REFRAME_MAX_CONCURRENT || 2);
-const RATE_LIMIT = Number(process.env.REFRAME_RATE_LIMIT || 20);
+const MAX_CONCURRENT = Number(process.env.REFRAME_MAX_CONCURRENT || 1);
+const RATE_LIMIT = Number(process.env.REFRAME_RATE_LIMIT || 10);
 const rate = new Map();
 let activeJobs = 0;
 
@@ -105,7 +106,7 @@ function requestPublicVideo(rawUrl, redirects = 0) {
         const length = Number(response.headers["content-length"]);
         if (length > MAX_BYTES) {
           response.resume();
-          return reject(new Error("The video is larger than the 500 MB limit."));
+          return reject(new Error("The video is larger than the " + Math.round(MAX_BYTES / 1024 / 1024) + " MB limit."));
         }
         let filename = "imported-video.mp4";
         try { filename = safeName(decodeURIComponent(parsed.pathname.split("/").pop() || ""), filename); } catch {}
@@ -146,9 +147,9 @@ function runFfmpeg(input, output, width, height, fps) {
       ":force_original_aspect_ratio=decrease[fgv];[bgv][fgv]overlay=(W-w)/2:(H-h)/2,format=yuv420p[v]";
     const args = [
       "-hide_banner", "-loglevel", "error", "-y", "-i", input,
-      "-filter_complex", filter, "-map", "[v]", "-map", "0:a?",
+      "-filter_complex_threads", "1", "-filter_complex", filter, "-map", "[v]", "-map", "0:a?",
       "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24",
-      "-threads", "0", "-r", String(fps), "-pix_fmt", "yuv420p",
+      "-threads", "1", "-r", String(fps), "-pix_fmt", "yuv420p",
       "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", output,
     ];
     const child = spawn("ffmpeg", args, { stdio: ["ignore", "ignore", "pipe"] });
@@ -169,11 +170,11 @@ async function handleConvert(req, res, url) {
   const height = Number(url.searchParams.get("height"));
   const fps = Number(url.searchParams.get("fps") || 30);
   if (![width,height].every((v) => Number.isInteger(v) && v >= 144 && v <= 3840 && v % 2 === 0) ||
-      width * height > 3840 * 2160 || ![24,25,30,50,60].includes(fps)) {
+      width * height > MAX_OUTPUT_PIXELS || ![24,25,30,50,60].includes(fps)) {
     return sendJson(res, 400, { error: "Choose a supported even-pixel output size and frame rate." });
   }
   const declared = Number(req.headers["content-length"]);
-  if (declared > MAX_BYTES) return sendJson(res, 413, { error: "The source video is larger than the 500 MB limit." });
+  if (declared > MAX_BYTES) return sendJson(res, 413, { error: "The source video is larger than the " + Math.round(MAX_BYTES / 1024 / 1024) + " MB limit." });
   activeJobs += 1;
   let directory;
   try {
@@ -184,7 +185,7 @@ async function handleConvert(req, res, url) {
     const limiter = new Transform({
       transform(chunk, encoding, callback) {
         received += chunk.length;
-        if (received > MAX_BYTES) callback(new Error("The source video is larger than the 500 MB limit."));
+        if (received > MAX_BYTES) callback(new Error("The source video is larger than the " + Math.round(MAX_BYTES / 1024 / 1024) + " MB limit."));
         else callback(null, chunk);
       },
     });
