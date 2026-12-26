@@ -32,9 +32,9 @@ See [`backend/README.md`](./backend/README.md) for Docker deployment and API set
 
 Browser-only conversion uses browser codecs and `MediaRecorder`, which differ by device. Canvas export currently renders at 30 fps and does not preserve higher source frame rates. Large videos and 4K output can exhaust browser memory or run slowly, especially on phones. A higher output size does not restore source detail.
 
-Reframe does **not** currently run face/object detection, subject tracking, scene analysis, caption recognition, or generative background extension. Its deterministic blurred-fill layout preserves the complete source frame instead of making risky crop decisions. It does not provide HEVC, AV1, MOV, MKV, or GIF transcoding unless a future implementation adds a suitable encoder.
+Reframe currently detects faces (not arbitrary objects), samples their positions, and follows the largest detected face during Smart Fill. It does not yet perform full-body/object tracking, caption recognition, scene-aware reframing, or generative background extension. The export pipeline is still based on Canvas + MediaRecorder rather than the planned Mediabunny/WebCodecs frame pipeline; it runs at playback speed and supports the codecs exposed by the browser.
 
-Without the backend, URL import is client-side and browser CORS rules apply. With the backend configured, public HTTPS direct video-file URLs can be imported without source-host CORS, subject to redirect, DNS/IP, MIME-type, and size checks. Social-media post pages are not direct media files; official, authorized platform integrations are required. The service does not bypass login, DRM, paywalls, or platform restrictions. Do not use sources without permission.
+Direct video URL import is client-side and browser CORS rules apply. Social-media post pages are not direct media files; official, authorized platform integrations are required. The application does not bypass login, DRM, paywalls, or platform restrictions. Do not use sources without permission.
 
 ## Deploy
 
