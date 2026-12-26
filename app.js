@@ -943,8 +943,14 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
       format: { name: format.name, ratio: format.ratio },
       writable: state.outputWritable || null
     };
-    if (state.outputWritable) worker.postMessage(message, [state.outputWritable]);
-    else worker.postMessage(message);
+    try {
+      if (state.outputWritable) worker.postMessage(message, [state.outputWritable]);
+      else worker.postMessage(message);
+    } catch (error) {
+      abortDiskOutput();
+      finish();
+      reject(error);
+    }
   });
 }
 
