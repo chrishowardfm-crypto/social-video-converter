@@ -20,6 +20,7 @@ const state = {
   framingMode: "smart-fill",
   subjectTrack: [],
   faceDetector: null,
+  conversion: null,
 };
 
 const $ = (selector) => document.querySelector(selector);
@@ -138,20 +139,7 @@ function supportedRecorderTypes() {
 }
 
 function setCodecOptions() {
-  if (API_BASE) {
-    elements.codecSelect.innerHTML = '<option value="server">MP4 · H.264 (fast server)</option>';
-    elements.convertButton.disabled = !state.file || !state.platform;
-    return;
-  }
-  const supported = supportedRecorderTypes();
-  elements.codecSelect.innerHTML = supported.map((type, index) =>
-    `<option value="${index}">${type.label}${index === 0 ? " · recommended" : ""}</option>`
-  ).join("");
-  if (!supported.length) {
-    elements.codecSelect.innerHTML = `<option value="">Not available</option>`;
-    elements.convertButton.disabled = true;
-    return;
-  }
+  elements.codecSelect.innerHTML = '<option value="mp4">MP4 · H.264 (WebCodecs)</option>';
   elements.convertButton.disabled = !state.file || !state.platform;
 }
 
@@ -702,6 +690,7 @@ function resetProcessingUI() {
   elements.renderPreview.removeAttribute("src");
   elements.renderPreview.load();
   state.recorder = null;
+  state.conversion = null;
   state.rafId = null;
 }
 
@@ -787,12 +776,114 @@ async function convertWithBackend(platform, format, width, height) {
   xhr.send(state.file);
 }
 
+async function convertWithMediabunny(platform, format, width, height) {
+  elements.convertButton.disabled = true;
+  elements.formatSection.classList.add("hidden");
+  elements.resultSection.classList.add("hidden");
+  elements.progressSection.classList.remove("hidden");
+  elements.progressLabel.textContent = "Preparing hardware-accelerated conversion";
+  elements.progressSubtext.textContent = "Loading the browser-native WebCodecs media engine";
+  elements.progressFill.style.width = "12%";
+  elements.progressTime.textContent = "Preparing…";
+
+  const media = await import("https://esm.sh/mediabunny@1.25.0");
+  const input = new media.Input({
+    source: new media.BlobSource(state.file),
+    formats: media.ALL_FORMATS
+  });
+  const output = new media.Output({
+    format: new media.Mp4OutputFormat(),
+    target: new media.BufferTarget()
+  });
+  const canvas = typeof OffscreenCanvas !== "undefined"
+    ? new OffscreenCanvas(width, height)
+    : Object.assign(document.createElement("canvas"), { width, height });
+  const context = canvas.getContext("2d", { alpha: false });
+  if (!context) throw new Error("Your browser could not create a video rendering surface.");
+
+  const processFrame = (sample) => {
+    const sourceWidth = sample.displayWidth;
+    const sourceHeight = sample.displayHeight;
+    const sourceRatio = sourceWidth / sourceHeight;
+    const targetRatio = width / height;
+    context.save();
+    context.clearRect(0, 0, width, height);
+    context.fillStyle = "#111";
+    context.fillRect(0, 0, width, height);
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = "high";
+
+    if (state.framingMode === "smart-fill") {
+      const cropWidth = sourceRatio > targetRatio ? sourceHeight * targetRatio : sourceWidth;
+      const cropHeight = sourceRatio > targetRatio ? sourceHeight : sourceWidth / targetRatio;
+      const focus = subjectAt(sample.timestamp);
+      const sx = Math.max(0, Math.min(sourceWidth - cropWidth, focus.x * sourceWidth - cropWidth / 2));
+      const sy = Math.max(0, Math.min(sourceHeight - cropHeight, focus.y * sourceHeight - cropHeight / 2));
+      sample.draw(context, sx, sy, cropWidth, cropHeight, 0, 0, width, height);
+    } else if (state.framingMode === "smart-fit") {
+      context.filter = "blur(24px) brightness(.66)";
+      sample.drawWithFit(context, { fit: "cover" });
+      context.filter = "none";
+      sample.drawWithFit(context, { fit: "contain" });
+    } else {
+      sample.drawWithFit(context, { fit: "contain" });
+    }
+    context.restore();
+    return canvas;
+  };
+
+  const conversion = await media.Conversion.init({
+    input,
+    output,
+    tracks: "primary",
+    video: {
+      codec: "avc",
+      quality: new media.Quality("medium"),
+      hardwareAcceleration: "prefer-hardware",
+      forceTranscode: true,
+      process: processFrame,
+      processedWidth: width,
+      processedHeight: height
+    }
+  });
+  state.conversion = conversion;
+  if (!conversion.isValid) {
+    const reasons = conversion.discardedTracks.map(item => item.reason).join(", ");
+    throw new Error("This browser cannot encode this video to MP4/H.264. " + reasons);
+  }
+  conversion.onProgress = (progress) => {
+    const percent = Math.min(99, Math.round(12 + progress * 87));
+    elements.progressFill.style.width = percent + "%";
+    elements.progressLabel.textContent = "Encoding your video";
+    elements.progressSubtext.textContent = "WebCodecs is decoding, resizing and encoding frames locally";
+    elements.progressTime.textContent = Math.round(progress * 100) + "%";
+  };
+  await conversion.execute();
+  if (state.cancelled) return;
+  const buffer = output.target.buffer;
+  if (!buffer || !buffer.byteLength) throw new Error("The encoder returned an empty MP4 file.");
+  const blob = new Blob([buffer], { type: "video/mp4" });
+  clearOutput();
+  state.outputUrl = URL.createObjectURL(blob);
+  elements.resultPreview.src = state.outputUrl;
+  elements.resultSize.textContent = formatBytes(blob.size);
+  elements.resultDimensions.textContent = width + " × " + height + " · " + format.ratio;
+  elements.resultFormat.textContent = "MP4 · H.264";
+  elements.resultSummary.textContent = platform.name + " · " + format.name;
+  elements.downloadButton.href = state.outputUrl;
+  elements.downloadButton.download = safeFilename(state.file.name) + "-" + platform.id + "-" + format.id + ".mp4";
+  elements.progressFill.style.width = "100%";
+  elements.progressSection.classList.add("hidden");
+  elements.resultSection.classList.remove("hidden");
+  state.conversion = null;
+  input.dispose();
+}
+
 async function convertVideo() {
   clearError();
   const platform = PLATFORMS.find((item) => item.id === state.platform);
   const format = platform?.formats.find((item) => item.id === state.format);
-  const selectedType = getSelectedRecorderType();
-  if (!state.file || !platform || !format || (!API_BASE && !selectedType)) {
+  if (!state.file || !platform || !format) {
     showError("Choose a video, platform, and format supported by this browser first.");
     return;
   }
@@ -808,12 +899,6 @@ async function convertVideo() {
   }
   state.framingMode = elements.framingSelect?.value || "smart-fill";
   if (API_BASE) return convertWithBackend(platform, format, width, height);
-  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-  if (!AudioContextClass && !elements.renderPreview.captureStream && !elements.renderPreview.mozCaptureStream) {
-    showError("This browser can’t capture video audio. Try a recent version of Chrome, Edge, or Firefox.");
-    return;
-  }
-
   if (state.framingMode === "smart-fill") {
     try { state.subjectTrack = await analyzeMainSubject(); }
     catch { state.subjectTrack = []; }
@@ -821,6 +906,15 @@ async function convertVideo() {
   } else {
     state.subjectTrack = [];
   }
+
+  try {
+    await convertWithMediabunny(platform, format, width, height);
+  } catch (error) {
+    if (!state.cancelled) showError(error.message || "The browser could not complete this video conversion.");
+    state.conversion = null;
+    resetProcessingUI();
+  }
+  return;
 
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -950,6 +1044,8 @@ async function convertVideo() {
 
 function cancelConversion() {
   state.cancelled = true;
+  if (state.conversion) void state.conversion.cancel().catch(() => {});
+  state.conversion = null;
   if (state.apiRequest) state.apiRequest.abort();
   state.apiRequest = null;
   if (state.rafId) cancelAnimationFrame(state.rafId);
