@@ -1,0 +1,24 @@
+// Small, deterministic helpers for choosing and smoothing a face track.
+// Coordinates are normalized to the source frame (0..1); area is normalized too.
+export function selectSubjectCandidate(candidates, previous) {
+  if (!candidates.length) return null;
+  return [...candidates].sort((a, b) => score(b, previous) - score(a, previous))[0];
+}
+
+function score(candidate, previous) {
+  const area = Math.max(0, candidate.area || 0);
+  if (!previous) return Math.sqrt(area);
+  const distance = Math.hypot(candidate.x - previous.x, candidate.y - previous.y);
+  const continuity = Math.max(0.12, 1 - distance * 1.8);
+  return Math.sqrt(area) * (0.45 + 0.55 * continuity);
+}
+
+export function smoothSubjectTrack(points) {
+  if (points.length < 2) return points;
+  const smoothed = points.map((point) => ({ ...point }));
+  for (let index = 1; index < smoothed.length; index++) {
+    smoothed[index].x = smoothed[index - 1].x * 0.25 + smoothed[index].x * 0.75;
+    smoothed[index].y = smoothed[index - 1].y * 0.25 + smoothed[index].y * 0.75;
+  }
+  return smoothed;
+}
