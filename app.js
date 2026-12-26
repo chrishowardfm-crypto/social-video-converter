@@ -846,7 +846,7 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
   }
 
   return await new Promise((resolve, reject) => {
-    const worker = new Worker("./video-worker.js?v=2", { type: "module" });
+    const worker = new Worker("./video-worker.js?v=3", { type: "module" });
     state.worker = worker;
 
     let settled = false;
