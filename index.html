@@ -9,7 +9,7 @@
     <title>reframe — social video, made simple</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./styles.css?v=2" />
-    <script type="module" src="./app.js?v=7"></script>
+    <script type="module" src="./app.js?v=8"></script>
   </head>
   <body>
     <header class="topbar">
@@ -125,7 +125,7 @@
       <div class="eyebrow"><span class="eyebrow-line"></span>PRIVACY & LIMITS</div>
       <h2>Your video stays yours.</h2>
       <p>Reframe converts your video locally in your browser. Your video is not uploaded to a Reframe server. AI face detection runs on sampled frames in a separate browser worker. Sampled frame images are transferred locally to that worker; the source video is not uploaded to a Reframe server. The AI model is downloaded from Google public model hosting and cached by your browser.</p>
-      <p>Browser conversion uses a background worker with Mediabunny and WebCodecs to decode, resize and encode frames locally. Hardware acceleration is requested when available. Speed depends on your device, browser, source codec, video length and output resolution. Keep this tab open until the download is ready.</p>
+      <p>Browser conversion uses background workers with Mediabunny and WebCodecs to decode, resize and encode frames locally. For source videos of 40 MB or more, supported browsers offer a save-location prompt and stream the MP4 directly to disk to reduce memory use. Smaller exports and browsers without direct file saving use browser memory. Hardware acceleration is requested when available. Speed depends on your device, browser, source codec, video length and output resolution. Keep this tab open until the download is ready.</p>
       <p>Link import supports direct, publicly accessible HTTPS video files. Social-media post pages, private content, DRM-protected media and paywalled sources are not extracted or bypassed. Platform imports require official, authorized integrations. Never paste a link you aren’t authorized to use.</p>
       <button id="privacy-done" class="convert-button dialog-done" type="button">Got it</button>
     </dialog>
