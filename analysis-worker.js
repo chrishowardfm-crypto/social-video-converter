@@ -2,6 +2,7 @@ import { selectSubjectCandidate } from "./subject-tracking.js";
 
 let detector = null;
 let busy = false;
+let lastPoint = null;
 
 self.onmessage = async (event) => {
   const message = event.data || {};
@@ -17,7 +18,8 @@ self.onmessage = async (event) => {
         minDetectionConfidence: 0.45
       };
       try {
-        detector = await vision.FaceDetector.createFromOptions(fileset, {
+        lastPoint = null;
+      detector = await vision.FaceDetector.createFromOptions(fileset, {
           ...options,
           baseOptions: { ...options.baseOptions, delegate: "GPU" }
         });
@@ -48,10 +50,10 @@ self.onmessage = async (event) => {
         y: Math.max(0.02, Math.min(0.98, (box.originY + box.height / 2) / bitmap.height))
       };
     });
-    const previous = self.lastPoint || null;
+    const previous = lastPoint;
     const best = selectSubjectCandidate(candidates, previous);
-    if (best) self.lastPoint = { x: best.x, y: best.y };
-    self.postMessage({ type: "frame-result", index, point: best ? self.lastPoint : null });
+    if (best) lastPoint = { x: best.x, y: best.y };
+    self.postMessage({ type: "frame-result", index, point: best ? lastPoint : null });
   } catch (error) {
     self.postMessage({ type: "error", message: error?.message || "AI face detection failed on a video frame." });
   } finally {
