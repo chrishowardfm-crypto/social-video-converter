@@ -2,7 +2,7 @@ name: Browser conversion smoke test
 on:
   pull_request:
   push:
-    branches: [main, "feature/**", "fix/**"]
+    branches: [main]
 jobs:
   chromium-conversion:
     runs-on: ubuntu-24.04
