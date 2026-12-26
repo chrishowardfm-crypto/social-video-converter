@@ -948,6 +948,7 @@ async function convertVideo() {
 function cancelConversion() {
   state.jobId += 1;
   state.cancelled = true;
+  if (state.cancelAnalysisWorker) state.cancelAnalysisWorker();
   if (state.cancelWorker) state.cancelWorker();
   else if (state.worker) state.worker.terminate();
   state.worker = null;
