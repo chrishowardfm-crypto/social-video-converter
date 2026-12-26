@@ -125,7 +125,7 @@
       <div class="eyebrow"><span class="eyebrow-line"></span>PRIVACY & LIMITS</div>
       <h2>Your video stays yours.</h2>
       <p>Reframe converts your video locally in your browser. Your video is not uploaded to a Reframe server. AI face detection runs on sampled frames and the selected crop is applied during export. The AI model is downloaded from Google public model hosting and cached by your browser.</p>
-      <p>Browser conversion uses Mediabunny and WebCodecs to decode, resize and encode frames locally, requesting hardware acceleration when available. Speed depends on your device, browser, source codec, video length and output resolution. Keep this tab open until the download is ready.</p>
+      <p>Browser conversion uses a background worker with Mediabunny and WebCodecs to decode, resize and encode frames locally. Hardware acceleration is requested when available. Speed depends on your device, browser, source codec, video length and output resolution. Keep this tab open until the download is ready.</p>
       <p>Link import supports direct, publicly accessible HTTPS video files. Social-media post pages, private content, DRM-protected media and paywalled sources are not extracted or bypassed. Platform imports require official, authorized integrations. Never paste a link you aren’t authorized to use.</p>
       <button id="privacy-done" class="convert-button dialog-done" type="button">Got it</button>
     </dialog>
