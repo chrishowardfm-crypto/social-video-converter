@@ -4,9 +4,9 @@ Reframe is a static browser application. Cloudflare Pages can serve it directly;
 
 ## Before deployment
 
-1. Confirm the latest feature branch changes are merged into the repository's deployment branch (normally main). The current implementation pull request is still a draft and is not automatically deployed by this guide.
-2. Complete the real-browser checks in [browser-acceptance-tests.md](./browser-acceptance-tests.md). In particular, test MP4 output, audio synchronization, the large-file save picker and cancellation in current Chrome and Edge.
-3. Confirm the public repository root contains index.html, app.js, video-worker.js, analysis-worker.js, subject-tracking.js, platforms.js, styles.css, favicon.svg, and the Cloudflare Pages _headers file.
+1. The implementation is merged into `main`. The merge commit's standard validation and synthetic Chromium WebM-to-MP4 conversion/download smoke test pass.
+2. Before advertising broad browser compatibility, complete the real-file checks in [browser-acceptance-tests.md](./browser-acceptance-tests.md), especially MP4/MOV inputs, audio synchronization, Smart Fill, large-file saving and cancellation in current Chrome and Edge.
+3. Confirm the repository root contains `index.html`, `app.js`, `video-worker.js`, `analysis-worker.js`, `subject-tracking.js`, `platforms.js`, `styles.css`, `favicon.svg`, and the Cloudflare Pages `_headers` file.
 
 ## Create the Pages project
 
@@ -42,4 +42,4 @@ In the Cloudflare Pages project, open **Custom domains**, add a domain you contr
 - No Cloudflare Worker, Pages Function, secrets, or server-side video storage is required for this design.
 - The File System Access API path requires a secure context and supported browser. Browsers without it use the in-memory fallback.
 - A successful Pages deployment proves that static files are hosted; it does not prove that every input codec or browser export path works.
-- Deploy from `main` after the pull request is reviewed and merged. Keep feature previews separate from production.
+- Deploy from `main`; the application code is now merged there. A Git-connected Cloudflare Pages project should build and publish the new `main` revision automatically. Verify the deployment in the Cloudflare dashboard and open the generated `*.pages.dev` URL before announcing the site as live. Keep feature previews separate from production.
