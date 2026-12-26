@@ -101,7 +101,8 @@ try {
     throw new Error("The exported MP4 did not load as a playable video: " + JSON.stringify(result));
   }
   const dimensions = await page.locator("#result-dimensions").textContent();
-  if (!dimensions.includes("720 × 1280")) throw new Error("Unexpected output dimensions: " + dimensions);
+  if (!dimensions.includes("1080 × 1920")) throw new Error("Unexpected output dimensions: " + dimensions);
+  if (result.width !== 1080 || result.height !== 1920) throw new Error("Rendered video dimensions do not match the selected output: " + JSON.stringify(result));
 
   const downloadPromise = page.waitForEvent("download", { timeout: 30000 });
   await page.locator("#download-button").click();
