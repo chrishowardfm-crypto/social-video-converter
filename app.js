@@ -1,4 +1,5 @@
 import { PLATFORMS, getFormatDimensions } from "./platforms.js";
+import { selectSubjectCandidate, smoothSubjectTrack } from "./subject-tracking.js";
 
 const API_BASE = (document.querySelector('meta[name="reframe-api-base"]')?.content || "").trim().replace(/\/+$/, "");
 
@@ -17,6 +18,16 @@ const state = {
   audioSource: null,
   audioDestination: null,
   apiRequest: null,
+  framingMode: "smart-fill",
+  subjectTrack: [],
+  analysisWorker: null,
+  cancelAnalysisWorker: null,
+  outputFileHandle: null,
+  outputDiskStream: null,
+  outputWritable: null,
+  worker: null,
+  cancelWorker: null,
+  jobId: 0,
 };
 
 const $ = (selector) => document.querySelector(selector);
@@ -38,6 +49,7 @@ const elements = {
   formatList: $("#format-list"),
   resolutionSelect: $("#resolution-select"),
   codecSelect: $("#codec-select"),
+  framingSelect: $("#framing-select"),
   convertButton: $("#convert-button"),
   progressSection: $("#progress-section"),
   progressLabel: $("#progress-label"),
@@ -134,20 +146,7 @@ function supportedRecorderTypes() {
 }
 
 function setCodecOptions() {
-  if (API_BASE) {
-    elements.codecSelect.innerHTML = '<option value="server">MP4 · H.264 (fast server)</option>';
-    elements.convertButton.disabled = !state.file || !state.platform;
-    return;
-  }
-  const supported = supportedRecorderTypes();
-  elements.codecSelect.innerHTML = supported.map((type, index) =>
-    `<option value="${index}">${type.label}${index === 0 ? " · recommended" : ""}</option>`
-  ).join("");
-  if (!supported.length) {
-    elements.codecSelect.innerHTML = `<option value="">Not available</option>`;
-    elements.convertButton.disabled = true;
-    return;
-  }
+  elements.codecSelect.innerHTML = '<option value="mp4">MP4 · H.264 (WebCodecs)</option>';
   elements.convertButton.disabled = !state.file || !state.platform;
 }
 
@@ -170,7 +169,17 @@ async function loadFile(file) {
     showError("This video file is empty."); 
     return;
   }
+  const loadJobId = ++state.jobId;
+  state.cancelled = true;
+  abortDiskOutput();
+  if (state.cancelAnalysisWorker) state.cancelAnalysisWorker();
+  if (state.cancelWorker) state.cancelWorker();
+  else if (state.worker) state.worker.terminate();
+  state.worker = null;
+  resetProcessingUI();
+  if (loadJobId !== state.jobId) return;
   if (state.apiRequest) state.apiRequest.abort();
+  state.subjectTrack = [];
   if (state.recorder) {
     state.cancelled = true;
     if (state.rafId) cancelAnimationFrame(state.rafId);
@@ -201,6 +210,16 @@ async function loadFile(file) {
   };
   elements.sourcePreview.onerror = () => showError("Your browser can’t decode this video. Try an H.264 MP4 or WebM file in a current desktop browser.");
   setCodecOptions();
+}
+
+function abortDiskOutput() {
+  const stream = state.outputDiskStream;
+  state.outputDiskStream = null;
+  state.outputFileHandle = null;
+  state.outputWritable = null;
+  if (stream) {
+    try { stream.abort(new Error("Video export cancelled")).catch(() => {}); } catch {}
+  }
 }
 
 function cleanupSource() {
@@ -351,7 +370,7 @@ function extensionForMime(mime) {
   return "mp4";
 }
 
-function createCanvasFrame(video, context, width, height) {
+function createCanvasFrame(video, context, width, height, timestamp = video.currentTime) {
   const sourceWidth = video.videoWidth;
   const sourceHeight = video.videoHeight;
   if (!sourceWidth || !sourceHeight) throw new Error("The source video has no readable frame dimensions.");
@@ -364,24 +383,158 @@ function createCanvasFrame(video, context, width, height) {
 
   const sourceRatio = sourceWidth / sourceHeight;
   const targetRatio = width / height;
-  if (Math.abs(sourceRatio - targetRatio) > 0.01) {
-    const backgroundScale = Math.max(width / sourceWidth, height / sourceHeight);
-    const backgroundWidth = sourceWidth * backgroundScale;
-    const backgroundHeight = sourceHeight * backgroundScale;
-    context.filter = "blur(24px) brightness(.66)";
-    context.drawImage(video, (width - backgroundWidth) / 2, (height - backgroundHeight) / 2, backgroundWidth, backgroundHeight);
-    context.filter = "none";
+  if (state.framingMode === "smart-fill") {
+    const cropWidth = sourceRatio > targetRatio ? sourceHeight * targetRatio : sourceWidth;
+    const cropHeight = sourceRatio > targetRatio ? sourceHeight : sourceWidth / targetRatio;
+    const focus = subjectAt(timestamp);
+    const centerX = focus.x * sourceWidth;
+    const centerY = focus.y * sourceHeight;
+    const sx = Math.max(0, Math.min(sourceWidth - cropWidth, centerX - cropWidth / 2));
+    const sy = Math.max(0, Math.min(sourceHeight - cropHeight, centerY - cropHeight / 2));
+    context.drawImage(video, sx, sy, cropWidth, cropHeight, 0, 0, width, height);
+  } else if (state.framingMode === "smart-fit") {
+    if (Math.abs(sourceRatio - targetRatio) > 0.01) {
+      const backgroundScale = Math.max(width / sourceWidth, height / sourceHeight);
+      const backgroundWidth = sourceWidth * backgroundScale;
+      const backgroundHeight = sourceHeight * backgroundScale;
+      context.filter = "blur(24px) brightness(.66)";
+      context.drawImage(video, (width - backgroundWidth) / 2, (height - backgroundHeight) / 2, backgroundWidth, backgroundHeight);
+      context.filter = "none";
+    }
+    const foregroundScale = Math.min(width / sourceWidth, height / sourceHeight);
+    const foregroundWidth = sourceWidth * foregroundScale;
+    const foregroundHeight = sourceHeight * foregroundScale;
+    context.drawImage(video, (width - foregroundWidth) / 2, (height - foregroundHeight) / 2, foregroundWidth, foregroundHeight);
+  } else {
+    const scale = Math.min(width / sourceWidth, height / sourceHeight);
+    const drawWidth = sourceWidth * scale;
+    const drawHeight = sourceHeight * scale;
+    context.drawImage(video, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
   }
-
-  const foregroundScale = Math.min(width / sourceWidth, height / sourceHeight);
-  const foregroundWidth = sourceWidth * foregroundScale;
-  const foregroundHeight = sourceHeight * foregroundScale;
-  context.drawImage(video, (width - foregroundWidth) / 2, (height - foregroundHeight) / 2, foregroundWidth, foregroundHeight);
   context.restore();
 }
 
 function makeCanvasFrame(video, context, width, height) {
-  createCanvasFrame(video, context, width, height);
+  createCanvasFrame(video, context, width, height, video.currentTime);
+}
+
+function subjectAt(timestamp) {
+  const points = state.subjectTrack;
+  if (!points.length) return { x: 0.5, y: 0.5 };
+  if (timestamp <= points[0].time) return points[0];
+  if (timestamp >= points[points.length - 1].time) return points[points.length - 1];
+  const right = points.findIndex((point) => point.time >= timestamp);
+  const a = points[right - 1], b = points[right];
+  const ratio = (timestamp - a.time) / Math.max(0.001, b.time - a.time);
+  return { x: a.x + (b.x - a.x) * ratio, y: a.y + (b.y - a.y) * ratio };
+}
+
+async function analyzeMainSubject(jobId) {
+  const video = elements.sourcePreview;
+  const duration = video.duration;
+  if (!Number.isFinite(duration) || duration <= 0) return [];
+  elements.progressSection.classList.remove("hidden");
+  elements.formatSection.classList.add("hidden");
+  elements.convertButton.disabled = true;
+  elements.progressLabel.textContent = "Finding your subject";
+  elements.progressSubtext.textContent = "AI face detection is running in a background worker";
+  const worker = new Worker("./analysis-worker.js?v=1", { type: "module" });
+  state.analysisWorker = worker;
+  let rejectPending = null;
+  let settled = false;
+  const stop = (reason = new Error("Subject analysis cancelled")) => {
+    if (settled) return;
+    settled = true;
+    worker.terminate();
+    if (state.analysisWorker === worker) state.analysisWorker = null;
+    if (state.cancelAnalysisWorker === stop) state.cancelAnalysisWorker = null;
+    if (rejectPending) rejectPending(reason);
+  };
+  state.cancelAnalysisWorker = stop;
+  const waitForMessage = (expectedType) => new Promise((resolve, reject) => {
+    rejectPending = reject;
+    const onError = (event) => {
+      worker.removeEventListener("message", onMessage);
+      rejectPending = null;
+      reject(new Error(event.message || "The AI analysis worker stopped unexpectedly."));
+    };
+    const onMessage = (event) => {
+      const data = event.data || {};
+      if (data.type === "error" || data.type === expectedType) {
+        worker.removeEventListener("message", onMessage);
+        worker.removeEventListener("error", onError);
+        rejectPending = null;
+        if (data.type === "error") reject(new Error(data.message || "AI face detection failed."));
+        else resolve(data);
+      }
+    };
+    worker.addEventListener("message", onMessage);
+    worker.addEventListener("error", onError, { once: true });
+  });
+  try {
+    worker.postMessage({ type: "init" });
+    await waitForMessage("ready");
+    if (state.cancelled || jobId !== state.jobId) throw new Error("Subject analysis cancelled");
+    const previousTime = video.currentTime;
+    const count = Math.min(36, Math.max(2, Math.ceil(duration / 1.5)));
+    const points = [];
+    try {
+      for (let index = 0; index <= count; index++) {
+        if (state.cancelled || jobId !== state.jobId) throw new Error("Subject analysis cancelled");
+        const time = Math.min(duration - 0.02, (duration * index) / count);
+        if (Math.abs(video.currentTime - time) > 0.03) {
+          await new Promise((resolve, reject) => {
+            const cleanup = () => {
+              video.removeEventListener("seeked", done);
+              video.removeEventListener("error", fail);
+              if (rejectPending === cancelSeek) rejectPending = null;
+            };
+            const done = () => { cleanup(); resolve(); };
+            const fail = () => { cleanup(); reject(new Error("Could not inspect video frame")); };
+            const cancelSeek = (reason) => { cleanup(); reject(reason); };
+            rejectPending = cancelSeek;
+            video.addEventListener("seeked", done, { once: true });
+            video.addEventListener("error", fail, { once: true });
+            video.currentTime = time;
+          });
+        }
+        const bitmap = await createImageBitmap(video);
+        const result = await new Promise((resolve, reject) => {
+          rejectPending = reject;
+          const onError = (event) => {
+            worker.removeEventListener("message", onMessage);
+            rejectPending = null;
+            reject(new Error(event.message || "The AI analysis worker stopped unexpectedly."));
+          };
+          const onMessage = (event) => {
+            const data = event.data || {};
+            if (data.type === "error" || (data.type === "frame-result" && data.index === index)) {
+              worker.removeEventListener("message", onMessage);
+              worker.removeEventListener("error", onError);
+              rejectPending = null;
+              if (data.type === "error") reject(new Error(data.message || "AI face detection failed."));
+              else resolve(data);
+            }
+          };
+          worker.addEventListener("message", onMessage);
+          worker.addEventListener("error", onError, { once: true });
+          worker.postMessage({ type: "frame", index, timestamp: time, bitmap }, [bitmap]);
+        });
+        if (result.point) points.push({ time, x: result.point.x, y: result.point.y });
+        elements.progressFill.style.width = `${Math.round(((index + 1) / (count + 1)) * 12)}%`;
+      }
+    } finally {
+      if (!state.cancelled && jobId === state.jobId && Math.abs(video.currentTime - previousTime) > 0.03) {
+        await new Promise((resolve) => {
+          video.addEventListener("seeked", resolve, { once: true });
+          video.currentTime = previousTime;
+        });
+      }
+    }
+    return smoothSubjectTrack(points);
+  } finally {
+    stop(new Error("Subject analysis finished"));
+  }
 }
 
 async function finishRecorder(recorder, chunks, mimeType, width, height, platform, format, durationSeconds) {
@@ -678,12 +831,137 @@ async function convertWithBackend(platform, format, width, height) {
   xhr.send(state.file);
 }
 
+async function convertWithMediabunny(platform, format, width, height, jobId) {
+  elements.convertButton.disabled = true;
+  elements.formatSection.classList.add("hidden");
+  elements.resultSection.classList.add("hidden");
+  elements.progressSection.classList.remove("hidden");
+  elements.progressLabel.textContent = "Preparing fast local conversion";
+  elements.progressSubtext.textContent = "Starting a background video-processing worker";
+  elements.progressFill.style.width = "12%";
+  elements.progressTime.textContent = "Preparing…";
+
+  if (!("VideoEncoder" in window) || !("VideoDecoder" in window) || !("OffscreenCanvas" in window)) {
+    throw new Error("This browser lacks the required WebCodecs or OffscreenCanvas support. Try the latest Chrome or Edge.");
+  }
+
+  return await new Promise((resolve, reject) => {
+    const worker = new Worker("./video-worker.js?v=3", { type: "module" });
+    state.worker = worker;
+
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      worker.terminate();
+      if (state.worker === worker) state.worker = null;
+      if (state.cancelWorker === cancelWorker) state.cancelWorker = null;
+    };
+    const cancelWorker = () => {
+      finish();
+      reject(new Error("Conversion cancelled"));
+    };
+    state.cancelWorker = cancelWorker;
+
+    worker.onmessage = (event) => {
+      const data = event.data || {};
+      if (data.jobId !== jobId || jobId !== state.jobId) {
+        finish();
+        resolve();
+        return;
+      }
+      if (data.type === "progress") {
+        const percent = Math.min(99, Math.round(12 + data.progress * 87));
+        elements.progressFill.style.width = percent + "%";
+        elements.progressLabel.textContent = "Encoding your video";
+        elements.progressSubtext.textContent = state.outputWritable
+          ? "Encoding locally and writing MP4 data directly to your device"
+          : "Resizing, reframing and encoding locally in the background";
+        elements.progressTime.textContent = Math.round(data.progress * 100) + "%";
+        return;
+      }
+      if (data.type === "complete") {
+        const showResult = async () => {
+          let blob;
+          if (data.savedToDisk && state.outputFileHandle) {
+            blob = await state.outputFileHandle.getFile();
+            state.outputFileHandle = null;
+            state.outputDiskStream = null;
+            state.outputWritable = null;
+          } else {
+            blob = new Blob([data.buffer], { type: "video/mp4" });
+          }
+          if (state.cancelled || jobId !== state.jobId) throw new Error("Conversion cancelled");
+          clearOutput();
+          state.outputUrl = URL.createObjectURL(blob);
+          elements.resultPreview.src = state.outputUrl;
+          elements.resultSize.textContent = formatBytes(blob.size || data.size);
+          elements.resultDimensions.textContent = data.width + " × " + data.height + " · " + data.ratio;
+          elements.resultFormat.textContent = "MP4 · H.264";
+          elements.resultSummary.textContent = data.platform + " · " + data.format;
+          elements.downloadButton.href = state.outputUrl;
+          elements.downloadButton.download = safeFilename(data.filename) + "-" + platform.id + "-" + format.id + ".mp4";
+          elements.progressFill.style.width = "100%";
+          elements.progressSection.classList.add("hidden");
+          elements.resultSection.classList.remove("hidden");
+        };
+        showResult().then(() => {
+          finish();
+          resolve();
+        }).catch((error) => {
+          abortDiskOutput();
+          finish();
+          reject(new Error(error.message || "The saved video could not be reopened."));
+        });
+        return;
+      }
+      if (data.type === "error") {
+        abortDiskOutput();
+        finish();
+        reject(new Error(data.message));
+      }
+      if (data.type === "cancelled") {
+        finish();
+        resolve();
+      }
+    };
+
+    worker.onerror = (event) => {
+      abortDiskOutput();
+      finish();
+      reject(new Error(event.message || "The background video processor stopped unexpectedly."));
+    };
+
+    const message = {
+      type: "convert",
+      jobId,
+      file: state.file,
+      width,
+      height,
+      framingMode: state.framingMode,
+      subjectTrack: state.subjectTrack,
+      platform: { name: platform.name },
+      format: { name: format.name, ratio: format.ratio },
+      writable: state.outputWritable || null
+    };
+    try {
+      if (state.outputWritable) worker.postMessage(message, [state.outputWritable]);
+      else worker.postMessage(message);
+    } catch (error) {
+      abortDiskOutput();
+      finish();
+      reject(error);
+    }
+  });
+}
+
 async function convertVideo() {
   clearError();
+  const jobId = ++state.jobId;
+  state.cancelled = false;
   const platform = PLATFORMS.find((item) => item.id === state.platform);
   const format = platform?.formats.find((item) => item.id === state.format);
-  const selectedType = getSelectedRecorderType();
-  if (!state.file || !platform || !format || (!API_BASE && !selectedType)) {
+  if (!state.file || !platform || !format) {
     showError("Choose a video, platform, and format supported by this browser first.");
     return;
   }
@@ -697,140 +975,60 @@ async function convertVideo() {
     showError("That output size is too large for this converter. Choose a lower resolution.");
     return;
   }
+  state.framingMode = elements.framingSelect?.value || "smart-fill";
   if (API_BASE) return convertWithBackend(platform, format, width, height);
-  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-  if (!AudioContextClass && !elements.renderPreview.captureStream && !elements.renderPreview.mozCaptureStream) {
-    showError("This browser can’t capture video audio. Try a recent version of Chrome, Edge, or Firefox.");
-    return;
-  }
-
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext("2d", { alpha: false });
-  if (!context) {
-    showError("Your browser couldn’t create a video rendering surface.");
-    return;
-  }
-  const video = elements.renderPreview;
-  video.pause();
-  video.src = state.sourceUrl;
-  video.load();
-  video.muted = false;
-  video.playsInline = true;
-  let canvasStream;
-  let capture = null;
-  let audioContext = null;
-  try {
-    canvasStream = canvas.captureStream(30);
-    if (AudioContextClass) {
-      audioContext = state.audioContext || new AudioContextClass();
-      state.audioContext = audioContext;
-      if (!state.audioSource) state.audioSource = audioContext.createMediaElementSource(video);
-      state.audioSource.disconnect();
-      const destination = audioContext.createMediaStreamDestination();
-      state.audioDestination = destination;
-      state.audioSource.connect(destination);
-      for (const track of destination.stream.getAudioTracks()) canvasStream.addTrack(track);
-    } else {
-      capture = video.captureStream ? video.captureStream() : video.mozCaptureStream();
-      for (const track of capture.getAudioTracks()) canvasStream.addTrack(track);
-    }
-    if (!canvasStream.getVideoTracks().length) {
-      throw new Error("Your browser couldn’t capture the converted frames.");
-    }
-
-    await audioContext?.resume();
-    const recorder = new MediaRecorder(canvasStream, {
-      mimeType: selectedType.mime,
-      videoBitsPerSecond: Math.min(35_000_000, Math.max(2_500_000, Math.round(width * height * 0.004))),
-      audioBitsPerSecond: 192_000,
-    });
-    const chunks = [];
-    state.recorder = recorder;
-    state.cancelled = false;
-    elements.convertButton.disabled = true;
-    elements.formatSection.classList.add("hidden");
-    elements.resultSection.classList.add("hidden");
-    elements.progressSection.classList.remove("hidden");
-    elements.progressLabel.textContent = "Rendering your video";
-    elements.progressSubtext.textContent = `Rendering ${width} × ${height} frames on this device`;
-    elements.progressFill.style.width = "0%";
-    recorder.ondataavailable = (event) => {
-      if (event.data.size) chunks.push(event.data);
-    };
-    recorder.onerror = () => {
-      state.cancelled = true;
-      if (state.rafId) cancelAnimationFrame(state.rafId);
-      canvasStream.getTracks().forEach((track) => track.stop());
-      capture?.getTracks().forEach((track) => track.stop());
-      state.audioSource?.disconnect();
-      state.audioDestination = null;
-      showError("Video encoding stopped unexpectedly. Try a lower resolution or another output format.");
-      resetProcessingUI();
-    };
-    recorder.onstop = () => {
-      canvasStream.getTracks().forEach((track) => track.stop());
-      capture?.getTracks().forEach((track) => track.stop());
-      state.audioSource?.disconnect();
-      state.audioDestination = null;
-      void finishRecorder(recorder, chunks, recorder.mimeType, width, height, platform, format, video.duration)
-        .catch((error) => {
-          showError(error.message || "Couldn’t finalize the converted video.");
-          resetProcessingUI();
-        });
-    };
-    const draw = () => {
-      if (state.cancelled || recorder.state !== "recording") return;
-      makeCanvasFrame(video, context, width, height);
-      const progress = video.duration ? Math.min(100, (video.currentTime / video.duration) * 100) : 0;
-      elements.progressFill.style.width = `${progress}%`;
-      elements.progressTime.textContent = `${formatTime(video.currentTime)} / ${formatTime(video.duration)}`;
-      state.rafId = requestAnimationFrame(draw);
-    };
-    await new Promise((resolve, reject) => {
-      if (video.readyState >= 2) return resolve();
-      video.addEventListener("loadeddata", resolve, { once: true });
-      video.addEventListener("error", () => reject(new Error("The video could not be decoded for conversion.")), { once: true });
-    });
-    if (video.currentTime !== 0) {
-      const seeked = new Promise((resolve) => video.addEventListener("seeked", resolve, { once: true }));
-      video.currentTime = 0;
-      await seeked;
-    }
-    makeCanvasFrame(video, context, width, height);
-    video.onended = () => {
-      if (recorder.state === "recording") {
-        elements.progressFill.style.width = "100%";
-        elements.progressTime.textContent = `${formatTime(video.duration)} / ${formatTime(video.duration)}`;
-        elements.progressLabel.textContent = "Finishing the file…";
-        recorder.stop();
-      }
-    };
-    recorder.start(1000);
-    state.rafId = requestAnimationFrame(draw);
+  abortDiskOutput();
+  if (state.file.size >= 40 * 1024 * 1024 && typeof window.showSaveFilePicker === "function" && typeof WritableStream === "function") {
     try {
-      await video.play();
+      const suggestedName = safeFilename(state.file.name) + "-" + platform.id + "-" + format.id + ".mp4";
+      const handle = await window.showSaveFilePicker({
+        suggestedName,
+        types: [{ description: "MP4 video", accept: { "video/mp4": [".mp4"] } }]
+      });
+      const diskStream = await handle.createWritable();
+      state.outputFileHandle = handle;
+      state.outputDiskStream = diskStream;
+      state.outputWritable = new WritableStream({
+        write: (chunk) => diskStream.write(chunk),
+        close: () => diskStream.close(),
+        abort: (reason) => diskStream.abort(reason)
+      });
     } catch (error) {
-      if (recorder.state === "recording") recorder.stop();
-      throw new Error(`Playback could not start: ${error.message}`);
+      if (error.name === "AbortError") return;
+      showError(error.message || "Could not open a save location for this large video.");
+      return;
     }
-  } catch (error) {
-    const wasCancelled = state.cancelled;
-    state.cancelled = true;
-    if (state.rafId) cancelAnimationFrame(state.rafId);
-    if (state.recorder?.state === "recording") state.recorder.stop();
-    canvasStream?.getTracks().forEach((track) => track.stop());
-    capture?.getTracks().forEach((track) => track.stop());
-    state.audioSource?.disconnect();
-    state.audioDestination = null;
-    if (!wasCancelled) showError(error.message || "This browser couldn’t start video conversion. Try Chrome, Edge, or Firefox.");
-    resetProcessingUI();
   }
+  if (state.framingMode === "smart-fill") {
+    try { state.subjectTrack = await analyzeMainSubject(jobId); }
+    catch { state.subjectTrack = []; }
+    if (state.cancelled || jobId !== state.jobId) return;
+  } else {
+    state.subjectTrack = [];
+  }
+
+  try {
+    await convertWithMediabunny(platform, format, width, height, jobId);
+  } catch (error) {
+    abortDiskOutput();
+    if (!state.cancelled && jobId === state.jobId) {
+      showError(error.message || "The browser could not complete this video conversion.");
+      state.conversion = null;
+      resetProcessingUI();
+    }
+  }
+  return;
+
 }
 
 function cancelConversion() {
+  state.jobId += 1;
   state.cancelled = true;
+  abortDiskOutput();
+  if (state.cancelAnalysisWorker) state.cancelAnalysisWorker();
+  if (state.cancelWorker) state.cancelWorker();
+  else if (state.worker) state.worker.terminate();
+  state.worker = null;
   if (state.apiRequest) state.apiRequest.abort();
   state.apiRequest = null;
   if (state.rafId) cancelAnimationFrame(state.rafId);
@@ -907,7 +1105,16 @@ function setupEvents() {
     renderFormats();
   });
   elements.codecSelect.addEventListener("change", () => {
-    elements.convertButton.disabled = !state.file || !state.platform || (!API_BASE && !getSelectedRecorderType());
+    elements.convertButton.disabled = !state.file || !state.platform;
+  });
+  elements.framingSelect.addEventListener("change", () => {
+    state.framingMode = elements.framingSelect.value;
+    const note = $(".framing-note span:last-child");
+    if (note) note.innerHTML = state.framingMode === "smart-fill"
+      ? "<strong>Follow the subject.</strong> AI face detection samples the video and smoothly adjusts the crop to keep the main face in frame."
+      : state.framingMode === "smart-fit"
+        ? "<strong>Keep the whole picture.</strong> The complete video stays visible over a softly blurred background."
+        : "<strong>Preserve the full frame.</strong> The video is resized proportionally; nothing is cropped or stretched.";
   });
   elements.convertButton.addEventListener("click", convertVideo);
   elements.cancelButton.addEventListener("click", cancelConversion);

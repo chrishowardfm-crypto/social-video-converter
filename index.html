@@ -4,12 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#f8f8fc" />
-    <meta name="description" content="Resize videos for social platforms with private browser processing or optional fast FFmpeg conversion." />
-    <meta name="reframe-api-base" content="https://reframe-ffmpeg-api.onrender.com" />
+    <meta name="description" content="Resize videos for social platforms with intelligent, private browser processing." />
+    <meta name="reframe-api-base" content="" />
     <title>reframe — social video, made simple</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./styles.css?v=2" />
-    <script type="module" src="./app.js?v=5"></script>
+    <script type="module" src="./app.js?v=10"></script>
   </head>
   <body>
     <header class="topbar">
@@ -24,7 +24,7 @@
       <section class="intro">
         <div class="eyebrow"><span class="eyebrow-line"></span>THE RIGHT FRAME, EVERYWHERE</div>
         <h1>One video.<br /><span>Everywhere it goes.</span></h1>
-        <p>Resize for your next post in a few clicks. Use browser-only processing or connect the optional FFmpeg service for faster exports.</p>
+        <p>Resize for your next post in a few clicks. Smart framing follows the main face while your video is processed privately on your device.</p>
         <div class="trust-row">
           <span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.2 8.1 13 15 6.8"/></svg>No sign-up</span>
           <span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.2 8.1 13 15 6.8"/></svg>No watermark</span>
@@ -74,11 +74,12 @@
         <div id="format-section" class="format-section hidden">
           <div class="format-heading"><div><h3 id="format-title">Choose a format</h3><span id="format-hint">Recommended dimensions for your post</span></div><span class="recommended-pill">RECOMMENDED</span></div>
           <div id="format-list" class="format-list" role="group" aria-label="Select destination format"></div>
-          <div class="options-row">
+          <div class="options-row options-row-three">
             <label class="option-field"><span>Resolution</span><select id="resolution-select" aria-label="Output resolution"></select></label>
             <label class="option-field"><span>Output</span><select id="codec-select" aria-label="Output format"></select></label>
+            <label class="option-field"><span>Framing</span><select id="framing-select" aria-label="Video framing mode"><option value="smart-fill" selected>Smart Fill · AI</option><option value="smart-fit">Smart Fit · blur</option><option value="proportional">Proportional</option></select></label>
           </div>
-          <div class="framing-note"><span class="sparkle">✳</span><span><strong>Keep the whole picture.</strong> When aspect ratios differ, Reframe uses a soft background fill instead of cutting off the edges.</span></div>
+          <div class="framing-note"><span class="sparkle">✳</span><span><strong>Follow the subject.</strong> AI face detection samples the video and smoothly adjusts the crop to keep the main face in frame.</span></div>
           <button id="convert-button" class="convert-button" type="button" disabled>
             <span>Make my video</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
           </button>
@@ -123,8 +124,8 @@
       <button id="close-privacy" class="dialog-close" type="button" aria-label="Close">×</button>
       <div class="eyebrow"><span class="eyebrow-line"></span>PRIVACY & LIMITS</div>
       <h2>Your video stays yours.</h2>
-      <p>By default, Reframe converts video locally in your browser. If the optional FFmpeg service is configured, your video is sent over HTTPS to that service for processing and temporary server files are deleted after the request finishes. Direct URL imports through the service are streamed to your browser without relying on the video host CORS settings.</p>
-      <p>Browser-only conversion runs in real time and depends on your device. Server conversion uses native FFmpeg and is usually much faster, but speed depends on server CPU, video length, resolution and load. Keep this tab open until the download is ready.</p>
+      <p>Reframe converts your video locally in your browser. Your video is not uploaded to a Reframe server. AI face detection runs on sampled frames in a separate browser worker. Sampled frame images are transferred locally to that worker; the source video is not uploaded to a Reframe server. The AI model is downloaded from Google public model hosting and cached by your browser.</p>
+      <p>Browser conversion uses background workers with Mediabunny and WebCodecs to decode, resize and encode frames locally. For source videos of 40 MB or more, supported browsers offer a save-location prompt and stream the MP4 directly to disk to reduce memory use. Smaller exports and browsers without direct file saving use browser memory. Hardware acceleration is requested when available. Speed depends on your device, browser, source codec, video length and output resolution. Keep this tab open until the download is ready.</p>
       <p>Link import supports direct, publicly accessible HTTPS video files. Social-media post pages, private content, DRM-protected media and paywalled sources are not extracted or bypassed. Platform imports require official, authorized integrations. Never paste a link you aren’t authorized to use.</p>
       <button id="privacy-done" class="convert-button dialog-done" type="button">Got it</button>
     </dialog>

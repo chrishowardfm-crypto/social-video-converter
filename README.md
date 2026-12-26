@@ -1,6 +1,6 @@
 # Reframe
 
-A no-login video resizer for common social publishing formats. Select a local video, choose a platform preset, and export locally in the browser or use the optional native FFmpeg backend for faster MP4 conversion.
+A no-login, browser-first social video resizer. Select a local video, choose a platform preset and framing mode, then export without uploading the source to a Reframe server.
 
 ## Run locally
 
@@ -17,26 +17,27 @@ Open <http://localhost:4173>. No build step, backend, package install, API key, 
 - Local video selection, drag-and-drop, metadata inspection, preview, and download.
 - Direct public video URL import when the source allows browser CORS access, including signed or extensionless CDN URLs when the response identifies a video. Standard HTTP redirects are followed. Social post pages, private/DRM media, and protected downloads are not supported.
 - YouTube, Instagram, TikTok, Snapchat, and Facebook shape presets, maintained in [`platforms.js`](./platforms.js).
-- Per-preset resolution options and browser-detected MediaRecorder output types. Actual output is MP4/H.264 or WebM, depending on browser support.
-- Canvas-based conversion with a full-frame foreground and blurred background fill. The source is not stretched or cropped to make it fit.
-- Browser-only rendering occurs in real time. The optional FFmpeg backend uses native H.264 encoding with a speed-first preset and can complete faster than playback time on a suitably provisioned server.
-- Browser-only conversion remains available without a backend. When configured, the optional FFmpeg API temporarily receives source files for faster server-side MP4 encoding and supports direct public HTTPS video-file imports without source-host CORS.
+- Per-preset resolution options and MP4/H.264 output through Mediabunny + WebCodecs, running in a dedicated module Web Worker with `OffscreenCanvas` so frame rendering and encoding do not occupy the page's main JavaScript thread. Hardware acceleration is requested when available.
+- Three framing modes: AI Smart Fill (MediaPipe face detection samples the video and tracks a face using size and position continuity, reducing jumps to background faces), Smart Fit (full frame over blurred fill), and Proportional Resize (full frame with letterboxing).
+- AI model loading and face-detection inference run in a dedicated analysis worker. The page transfers sampled frame bitmaps to that worker; frame analysis does not upload the video to a Reframe server.
+- Subject selection and smoothing are isolated in tested helpers; the sampled-frame inference itself runs in `analysis-worker.js` so face detection does not block page JavaScript. The source video is still sought and sampled by the browser media element, then individual frame bitmaps are transferred locally to the analysis worker. Tracking weighs face size and proximity to the last sample to reduce jumps between people. Subject coordinates are interpolated between analysis samples to reduce crop jitter. If the model cannot load or no face is found, Smart Fill safely falls back to a centered crop.
+- The worker reports conversion progress and is terminated on cancellation or when a new source file is selected. The output is currently capped at 30 fps for predictable export load and file size.
+- For source videos at least 40 MB, browsers with the File System Access API prompt for a save location and stream MP4 chunks directly to disk through Mediabunny `StreamTarget`; this avoids assembling the entire export in a single `ArrayBuffer`. Smaller exports and browsers without the save API retain the in-memory download path.
+## Browser acceptance testing
 
-## Optional fast backend
-
-See [`backend/README.md`](./backend/README.md) for Docker deployment and API setup. The Render Blueprint is in [`render.yaml`](./render.yaml) and is configured for Render Free with conservative upload and concurrency limits. After deploying the service, set the `content` value of `meta[name="reframe-api-base"]` in `index.html` to the service HTTPS origin. Leave it blank to keep browser-only conversion. The backend uses native FFmpeg H.264/AAC output with a speed-first preset. Speed depends on server CPU, video codec, resolution, and current load; no fixed conversion time is guaranteed.
+The real-browser release checklist is in [`docs/browser-acceptance-tests.md`](./docs/browser-acceptance-tests.md). CI currently checks JavaScript syntax and the Node unit tests; it does not run actual video decode/encode, audio synchronization, File System Access API streaming, or cancellation tests. Complete the checklist on real MP4/MOV/WebM files in current Chrome and Edge before treating the media pipeline as browser-validated.
 
 ## Important limitations
 
-Browser-only conversion uses browser codecs and `MediaRecorder`, which differ by device. Canvas export currently renders at 30 fps and does not preserve higher source frame rates. Large videos and 4K output can exhaust browser memory or run slowly, especially on phones. A higher output size does not restore source detail.
+Video decode/encode runs in a dedicated worker using Mediabunny over WebCodecs and requests hardware acceleration where available. Audio tracks are retained. Actual speed varies with device, browser, codec, duration and resolution. When direct-to-disk saving is unavailable, the MP4 output is assembled in browser memory, so very large exports can exhaust memory. Large videos and 4K output may still be slow on phones. A higher output size does not restore source detail.
 
-Reframe does **not** currently run face/object detection, subject tracking, scene analysis, caption recognition, or generative background extension. Its deterministic blurred-fill layout preserves the complete source frame instead of making risky crop decisions. It does not provide HEVC, AV1, MOV, MKV, or GIF transcoding unless a future implementation adds a suitable encoder.
+Reframe currently detects faces (not arbitrary objects), samples their positions, and uses face size plus proximity to the previous sample to keep following the same person where possible, then smoothly interpolates the crop path. It does not yet perform full-body/object tracking, caption recognition, scene-aware reframing, or generative background extension. The export pipeline uses Mediabunny's conversion API with a custom per-frame crop callback. H.264 output requires WebCodecs support in the browser.
 
-Without the backend, URL import is client-side and browser CORS rules apply. With the backend configured, public HTTPS direct video-file URLs can be imported without source-host CORS, subject to redirect, DNS/IP, MIME-type, and size checks. Social-media post pages are not direct media files; official, authorized platform integrations are required. The service does not bypass login, DRM, paywalls, or platform restrictions. Do not use sources without permission.
+Direct video URL import is client-side and browser CORS rules apply. Social-media post pages are not direct media files; official, authorized platform integrations are required. The application does not bypass login, DRM, paywalls, or platform restrictions. Do not use sources without permission.
 
 ## Deploy
 
-The app is static and can be deployed to GitHub Pages or another HTTPS static host. For GitHub Pages, publish the repository root from the default branch. No secrets or environment variables are needed. HTTPS is recommended for modern browser media APIs.
+Follow the step-by-step [Cloudflare Pages deployment guide](./docs/cloudflare-pages-deployment.md). The app is static and can be deployed to GitHub Pages or Cloudflare Pages at no hosting cost within free-tier allowances. It currently keeps the existing no-build JavaScript interface; a React/Vite/TypeScript migration is not part of this change. HTTPS is required for modern browser media APIs. No database, account system or video-storage service is required for local conversion.
 
 Before public launch, verify all values and acceptance constraints against each platform's current official organic-publishing documentation; advertising placements may have different rules. The presets are practical dimensions, not a guarantee of placement eligibility. The reference links and caveats are in [`docs/platform-specifications.md`](./docs/platform-specifications.md).
 
