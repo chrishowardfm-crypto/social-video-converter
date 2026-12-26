@@ -17,11 +17,9 @@ Open <http://localhost:4173>. No build step, backend, package install, API key, 
 - Local video selection, drag-and-drop, metadata inspection, preview, and download.
 - Direct public video URL import when the source allows browser CORS access, including signed or extensionless CDN URLs when the response identifies a video. Standard HTTP redirects are followed. Social post pages, private/DRM media, and protected downloads are not supported.
 - YouTube, Instagram, TikTok, Snapchat, and Facebook shape presets, maintained in [`platforms.js`](./platforms.js).
-- Per-preset resolution options and browser-detected MediaRecorder output types. Actual output is MP4/H.264 or WebM, depending on browser support.
+- Per-preset resolution options and MP4/H.264 output through Mediabunny + WebCodecs. Hardware acceleration is requested when available.
 - Three framing modes: AI Smart Fill (MediaPipe face detection samples the video and tracks the largest detected face), Smart Fit (full frame over blurred fill), and Proportional Resize (full frame with letterboxing).
 - Subject coordinates are smoothed and interpolated between analysis samples to reduce crop jitter. If the model cannot load or no face is found, Smart Fill safely falls back to a centered crop.
-- Local canvas rendering with browser MediaRecorder output. The app never uploads selected files to a Reframe server by default.
-- Browser-only rendering currently follows playback time and uses the browser's MediaRecorder encoder. This is a privacy-first MVP, not yet the high-throughput Mediabunny/WebCodecs frame pipeline; a 60-second source takes at least about 60 seconds to render.
 - Browser-only conversion remains available without a backend. When configured, the optional FFmpeg API temporarily receives source files for faster server-side MP4 encoding and supports direct public HTTPS video-file imports without source-host CORS.
 
 ## Optional fast backend
@@ -32,7 +30,7 @@ See [`backend/README.md`](./backend/README.md) for Docker deployment and API set
 
 Browser-only conversion uses browser codecs and `MediaRecorder`, which differ by device. Canvas export currently renders at 30 fps and does not preserve higher source frame rates. Large videos and 4K output can exhaust browser memory or run slowly, especially on phones. A higher output size does not restore source detail.
 
-Reframe currently detects faces (not arbitrary objects), samples their positions, and follows the largest detected face during Smart Fill. It does not yet perform full-body/object tracking, caption recognition, scene-aware reframing, or generative background extension. The export pipeline is still based on Canvas + MediaRecorder rather than the planned Mediabunny/WebCodecs frame pipeline; it runs at playback speed and supports the codecs exposed by the browser.
+Reframe currently detects faces (not arbitrary objects), samples their positions, and follows the largest detected face during Smart Fill. It does not yet perform full-body/object tracking, caption recognition, scene-aware reframing, or generative background extension. The export pipeline uses Mediabunny's conversion API with a custom per-frame crop callback. H.264 output requires WebCodecs support in the browser.
 
 Direct video URL import is client-side and browser CORS rules apply. Social-media post pages are not direct media files; official, authorized platform integrations are required. The application does not bypass login, DRM, paywalls, or platform restrictions. Do not use sources without permission.
 
