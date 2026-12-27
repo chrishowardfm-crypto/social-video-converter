@@ -76,3 +76,12 @@ export function getContainRect(sourceWidth,sourceHeight,targetWidth,targetHeight
   const width=sourceWidth*scale,height=sourceHeight*scale;
   return {x:(targetWidth-width)/2,y:(targetHeight-height)/2,width,height,scale};
 }
+
+// Geometry for a full-canvas backdrop; foreground remains contained and undistorted.
+export function getCoverRect(sourceWidth, sourceHeight, targetWidth, targetHeight) {
+  if (![sourceWidth, sourceHeight, targetWidth, targetHeight].every(v => Number.isFinite(v) && v > 0))
+    throw new RangeError("Frame dimensions must be positive finite numbers.");
+  const scale = Math.max(targetWidth / sourceWidth, targetHeight / sourceHeight);
+  const width = sourceWidth * scale, height = sourceHeight * scale;
+  return { x: (targetWidth - width) / 2, y: (targetHeight - height) / 2, width, height, scale };
+}
