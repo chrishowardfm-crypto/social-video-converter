@@ -1,5 +1,5 @@
 import * as mediaModule from "https://esm.sh/mediabunny@1.66.8";
-import { drawSmartFrame, interpolateSubject } from "./smart-frame-engine.js?v=1";
+import { drawSmartFrame, interpolateSubject } from "./smart-frame-engine.js?v=2";
 
 let activeJob = null;
 let activeConversion = null;
