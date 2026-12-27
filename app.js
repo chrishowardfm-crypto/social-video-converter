@@ -18,6 +18,7 @@ const state = {
   audioSource: null,
   audioDestination: null,
   apiRequest: null,
+  aiJobId: null,
   framingMode: "smart-fill",
   subjectTrack: [],
   analysisWorker: null,
@@ -743,6 +744,86 @@ function resetProcessingUI() {
   state.rafId = null;
 }
 
+async function convertWithAI(platform, format, width, height) {
+  state.cancelled = false;
+  elements.convertButton.disabled = true;
+  elements.formatSection.classList.add("hidden");
+  elements.resultSection.classList.add("hidden");
+  elements.progressSection.classList.remove("hidden");
+  elements.progressLabel.textContent = "Uploading video for AI background fill";
+  elements.progressSubtext.textContent = "Your video is sent only because you selected AI Background Fill.";
+  elements.progressFill.style.width = "0%";
+  elements.progressTime.textContent = "Preparing…";
+  const xhr = new XMLHttpRequest();
+  state.apiRequest = xhr;
+  xhr.open("POST", AI_BASE + "/api/ai-outpaint");
+  xhr.responseType = "blob";
+  xhr.timeout = 45 * 60 * 1000;
+  xhr.setRequestHeader("X-Target-Width", String(width));
+  xhr.setRequestHeader("X-Target-Height", String(height));
+  xhr.setRequestHeader("X-File-Name", (state.file.name || "source.mp4").replace(/[^a-zA-Z0-9._-]/g, "_"));
+  xhr.upload.onprogress = (event) => {
+    if (!event.lengthComputable) return;
+    const percent = Math.min(20, Math.round(event.loaded / event.total * 20));
+    elements.progressFill.style.width = percent + "%";
+    elements.progressTime.textContent = Math.round(event.loaded / event.total * 100) + "% uploaded";
+    if (event.loaded >= event.total) {
+      elements.progressLabel.textContent = "Generating the missing background";
+      elements.progressSubtext.textContent = "The self-hosted AI worker is extending the scene around your original footage.";
+      elements.progressTime.textContent = "AI rendering…";
+      elements.progressFill.style.width = "25%";
+    }
+  };
+  xhr.onload = async () => {
+    state.apiRequest = null;
+    if (state.cancelled) return resetProcessingUI();
+    if (xhr.status < 200 || xhr.status >= 300) {
+      let message = "The AI background-fill service could not complete this video.";
+      try {
+        const raw = await xhr.response.text();
+        try { message = JSON.parse(raw).error || message; } catch { message = raw.slice(0, 700) || message; }
+      } catch {}
+      showError(message);
+      resetProcessingUI();
+      return;
+    }
+    const blob = new Blob([xhr.response], { type: "video/mp4" });
+    if (!blob.size) {
+      showError("The AI worker returned an empty video.");
+      resetProcessingUI();
+      return;
+    }
+    clearOutput();
+    state.outputUrl = URL.createObjectURL(blob);
+    elements.resultPreview.src = state.outputUrl;
+    elements.resultSize.textContent = formatBytes(blob.size);
+    elements.resultDimensions.textContent = width + " × " + height + " · " + format.ratio;
+    elements.resultFormat.textContent = "MP4 · H.264";
+    elements.resultSummary.textContent = platform.name + " · AI Background Fill";
+    elements.downloadButton.href = state.outputUrl;
+    elements.downloadButton.download = safeFilename(state.file.name) + "-" + platform.id + "-ai-outpaint.mp4";
+    elements.progressFill.style.width = "100%";
+    elements.progressSection.classList.add("hidden");
+    elements.resultSection.classList.remove("hidden");
+    resetProcessingUI();
+  };
+  xhr.onerror = () => {
+    state.apiRequest = null;
+    if (!state.cancelled) showError("Could not reach the AI worker. Check the Cloudflare AI proxy and GPU worker deployment.");
+    resetProcessingUI();
+  };
+  xhr.ontimeout = () => {
+    state.apiRequest = null;
+    if (!state.cancelled) showError("The AI worker took too long to respond. Try a shorter clip or check the GPU worker logs.");
+    resetProcessingUI();
+  };
+  xhr.onabort = () => {
+    state.apiRequest = null;
+    resetProcessingUI();
+  };
+  xhr.send(state.file);
+}
+
 async function convertWithBackend(platform, format, width, height) {
   state.cancelled = false;
   elements.convertButton.disabled = true;
@@ -970,6 +1051,13 @@ async function convertVideo() {
     return;
   }
   state.framingMode = elements.framingSelect?.value || "smart-fit";
+  if (state.framingMode === "ai-outpaint") {
+    if (!AI_BASE) {
+      showError("AI Background Fill is not configured yet. Deploy the self-hosted GPU worker and set the reframe-ai-base URL first.");
+      return;
+    }
+    return convertWithAI(platform, format, width, height);
+  }
   if (API_BASE) return convertWithBackend(platform, format, width, height);
   abortDiskOutput();
   if (state.file.size >= 40 * 1024 * 1024 && typeof window.showSaveFilePicker === "function" && typeof WritableStream === "function") {
@@ -1104,7 +1192,9 @@ function setupEvents() {
   elements.framingSelect.addEventListener("change", () => {
     state.framingMode = elements.framingSelect.value;
     const note = $(".framing-note span:last-child");
-    if (note) note.innerHTML = state.framingMode === "smart-fill"
+    if (note) note.innerHTML = state.framingMode === "ai-outpaint"
+      ? "<strong>AI Background Fill · optional GPU processing.</strong> Sends this video to the configured self-hosted AI worker to generate the missing scene around the original footage. Processing may take several minutes and depends on available GPU capacity."
+      : state.framingMode === "smart-fill"
       ? "<strong>AI Subject Crop · recommended.</strong> Tracks the person’s visible body and follows them smoothly. It crops only when the person plus safety margins fit; otherwise it preserves the whole frame. No generated or blurred backgrounds."
       : state.framingMode === "smart-fit"
         ? "<strong>Fit Full Frame.</strong> Keeps every source pixel in proportion with plain dark space where the aspect ratios differ."
