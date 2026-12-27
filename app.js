@@ -1,5 +1,5 @@
 import { PLATFORMS, getFormatDimensions } from "./platforms.js";
-import { selectSubjectCandidate, smoothSubjectTrack } from "./subject-tracking.js";
+import { selectSubjectCandidate, smoothSubjectTrack } from "./subject-tracking.js?v=2";
 
 const API_BASE = (document.querySelector('meta[name="reframe-api-base"]')?.content || "").trim().replace(/\/+$/, "");
 
@@ -438,7 +438,7 @@ async function analyzeMainSubject(jobId) {
   elements.convertButton.disabled = true;
   elements.progressLabel.textContent = "Finding your subject";
   elements.progressSubtext.textContent = "AI face detection is running in a background worker";
-  const worker = new Worker("./analysis-worker.js?v=2", { type: "module" });
+  const worker = new Worker("./analysis-worker.js?v=3", { type: "module" });
   state.analysisWorker = worker;
   let rejectPending = null;
   let settled = false;
@@ -846,7 +846,7 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
   }
 
   return await new Promise((resolve, reject) => {
-    const worker = new Worker("./video-worker.js?v=5", { type: "module" });
+    const worker = new Worker("./video-worker.js?v=6", { type: "module" });
     state.worker = worker;
 
     let settled = false;
