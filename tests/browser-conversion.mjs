@@ -74,7 +74,7 @@ try {
 
   await page.locator('[data-platform="instagram"]').click();
   await page.waitForFunction(() => !document.querySelector("#format-section").classList.contains("hidden"), undefined, { timeout: 10000 });
-  await page.locator("#framing-select").selectOption("smart-fit");
+  await page.locator("#framing-select").selectOption("smart-fill");
   await page.locator("#convert-button").click();
 
   await page.waitForFunction(() => {
@@ -100,6 +100,19 @@ try {
   if (!result.width || !result.height || !Number.isFinite(result.duration) || result.duration <= 0) {
     throw new Error("The exported MP4 did not load as a playable video: " + JSON.stringify(result));
   }
+  // Smart framing must fill the full output canvas when no person is detected.
+  await page.locator("#result-preview").evaluate(async video => {
+    video.currentTime = 0.15;
+    await new Promise(resolve => video.addEventListener("seeked", resolve, { once: true }));
+  });
+  const edgePixel = await page.locator("#result-preview").evaluate(video => {
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+    const ctx = canvas.getContext("2d"); ctx.drawImage(video, 0, 0);
+    return Array.from(ctx.getImageData(Math.floor(canvas.width / 2), 8, 1, 1).data);
+  });
+  if (edgePixel[2] < 25) throw new Error("Smart framing left an empty top bar instead of filling the canvas: " + JSON.stringify(edgePixel));
+
   const dimensions = await page.locator("#result-dimensions").textContent();
   if (!dimensions.includes("1080 × 1920")) throw new Error("Unexpected output dimensions: " + dimensions);
   if (result.width !== 1080 || result.height !== 1920) throw new Error("Rendered video dimensions do not match the selected output: " + JSON.stringify(result));
