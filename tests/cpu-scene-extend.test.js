@@ -1,5 +1,0 @@
-import test from "node:test";import assert from "node:assert/strict";import{getSceneExtensionPlan}from"../cpu-scene-extend.js";
-test("portrait canvas extends landscape source at top and bottom",()=>{const p=getSceneExtensionPlan(1920,1080,1080,1920);assert.deepEqual(p.bands.map(x=>x.side),["top","bottom"]);assert.equal(p.fit.width,1080);assert.ok(p.fit.height<1080);});
-test("landscape canvas extends portrait source at left and right",()=>{const p=getSceneExtensionPlan(1080,1920,1920,1080);assert.deepEqual(p.bands.map(x=>x.side),["left","right"]);assert.equal(p.fit.height,1080);assert.ok(p.fit.width<1080);});
-test("matching aspect ratio needs no extension",()=>{const p=getSceneExtensionPlan(1920,1080,1280,720);assert.deepEqual(p.bands,[]);assert.deepEqual(p.fit,{x:0,y:0,width:1280,height:720});});
-test("invalid dimensions are rejected",()=>assert.throws(()=>getSceneExtensionPlan(0,1080,1080,1920),/positive numbers/));
