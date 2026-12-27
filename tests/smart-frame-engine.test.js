@@ -18,10 +18,18 @@ test("destination ratio gets a source-bounded crop that keeps the detected subje
   assert.ok(plan.crop.width / plan.crop.height < 1);
 });
 
-test("unsafe subject crop preserves the complete undistorted source", () => {
+test("oversized subject uses a subject-biased fill crop by default", () => {
   const plan = getSmartFramePlan(1080, 1920, 1920, 1080, tallSubject);
+  assert.equal(plan.mode, "crop");
+  assert.equal(plan.reason, "subject-exceeds-crop-window-fill");
+  assert.ok(plan.crop.y > 0);
+  assert.ok(plan.crop.width / plan.crop.height > 1);
+});
+
+test("oversized subject can preserve the complete source when requested", () => {
+  const plan = getSmartFramePlan(1080, 1920, 1920, 1080, tallSubject, { preserveFullFrame: true });
   assert.equal(plan.mode, "contain");
-  assert.equal(plan.reason, "subject-exceeds-crop-window");
+  assert.equal(plan.reason, "subject-exceeds-crop-window-preserved");
   assert.ok(plan.fit.width <= 1920 && plan.fit.height <= 1080);
   assert.ok(Math.abs(plan.fit.width / plan.fit.height - 1080 / 1920) < 1e-9);
 });
