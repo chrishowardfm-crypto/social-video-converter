@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { selectSubjectCandidate, smoothSubjectTrack, getAiFitScale } from "../subject-tracking.js";
+import { selectSubjectCandidate, smoothSubjectTrack, getAiFitScale, getSmartFillCrop } from "../subject-tracking.js";
 
 test("initial subject selection prefers the largest detected face", () => {
   const small = { x: 0.2, y: 0.5, area: 0.01 };
@@ -40,4 +40,20 @@ test("AI fit reduces the whole-frame scale for a prominent detected face", () =>
 test("AI fit uses a gentle margin when no face is detected", () => {
   assert.equal(getAiFitScale(null, 1920, 1080, 1080, 1920), 0.92);
   assert.equal(getAiFitScale(null, 1080, 1920, 1920, 1080), 0.92);
+});
+
+
+test("AI full-frame crop fills a portrait output and follows an off-centre subject", () => {
+  const crop = getSmartFillCrop(1280, 674, 1080, 1920, { x: 0.72, y: 0.5 });
+  assert.ok(Math.abs(crop.width / crop.height - 1080 / 1920) < 1e-9);
+  assert.ok(crop.x > 0 && crop.x + crop.width <= 1280);
+  assert.equal(crop.y, 0);
+  assert.ok(0.72 * 1280 >= crop.x && 0.72 * 1280 <= crop.x + crop.width);
+});
+
+test("AI full-frame crop stays inside source bounds when subject is at an edge", () => {
+  const crop = getSmartFillCrop(1280, 674, 1080, 1920, { x: 0.99, y: 0.01 });
+  assert.ok(crop.x >= 0 && crop.y >= 0);
+  assert.ok(crop.x + crop.width <= 1280 + 1e-6);
+  assert.ok(crop.y + crop.height <= 674 + 1e-6);
 });
