@@ -17,7 +17,7 @@ The official ComfyUI workflow is purpose-built for video outpainting. It takes a
 - Model card and versioned licence: https://huggingface.co/Lightricks/LTX-2.3
 - ComfyUI: https://github.com/comfyanonymous/ComfyUI
 
-**Licence note:** LTX-2.3 model weights are governed by the LTX-2 Community License, not Apache 2.0. The inference code has a separate Apache 2.0 licence. Read the model licence before public or commercial deployment. The current LTX community licence includes a paid-agreement threshold for entities with annual revenue of at least US$10 million and other use restrictions. The fact that weights are downloadable without a fee does not mean every commercial use is unrestricted.
+**Licence note:** LTX-2.3 model weights are governed by the [LTX-2 Community License](https://github.com/Lightricks/LTX-2/blob/main/LICENSE-2), not Apache 2.0. The inference code has a separate Apache 2.0 licence. The model licence grants a royalty-free limited licence subject to use restrictions, but entities with annual revenue of at least US$10 million must obtain a separate paid commercial licence. Importantly, its SaaS/redistribution section also requires the operator to include the model's use restrictions in enforceable terms for end users and provide users with a complete copy of the licence. Complete that legal/user-terms step before enabling this feature for the public. The fact that weights are downloadable without a fee does not mean every commercial use is unrestricted.
 
 ## Architecture
 
