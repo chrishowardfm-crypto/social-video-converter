@@ -336,6 +336,10 @@ try {
   console.error("Could not load AI workflow:", error.message);
   process.exit(1);
 }
+if (process.env.AI_WORKER_VALIDATE_ONLY === "1") {
+  console.log("AI workflow configuration is valid.");
+  process.exit(0);
+}
 setInterval(() => {
   const cutoff = Date.now() - JOB_TTL_MS;
   for (const [id, job] of jobs) {
