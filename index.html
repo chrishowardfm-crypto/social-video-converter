@@ -10,7 +10,7 @@
     <title>reframe — social video, made simple</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./styles.css?v=4" />
-    <script type="module" src="./app.js?v=17"></script>
+    <script type="module" src="./app.js?v=18"></script>
   </head>
   <body>
     <header class="topbar">
@@ -78,7 +78,7 @@
           <div class="options-row options-row-three">
             <label class="option-field"><span>Resolution</span><select id="resolution-select" aria-label="Output resolution"></select></label>
             <label class="option-field"><span>Output</span><select id="codec-select" aria-label="Output format"></select></label>
-            <label class="option-field"><span>Framing</span><select id="framing-select" aria-label="Video framing mode"><option value="smart-fill" selected>AI Subject Crop · protect people</option><option value="smart-fit">Fit Full Frame · no crop</option><option value="proportional">Proportional · no crop</option><option value="ai-outpaint" disabled>AI Background Fill · GPU setup required</option></select></label>
+            <label class="option-field"><span>Framing</span><select id="framing-select" aria-label="Video framing mode"><option value="smart-fill" selected>AI Subject Crop · protect people</option><option value="cpu-scene-extend">CPU Scene Extend · no GPU</option><option value="smart-fit">Fit Full Frame · no crop</option><option value="proportional">Proportional · no crop</option><option value="ai-outpaint" disabled>AI Background Fill · GPU setup required</option></select></label>
           </div>
           <div class="framing-note"><span class="sparkle">✳</span><span><strong>AI Subject Crop · recommended.</strong> Tracks the main person and crops when safe. Otherwise the full frame stays proportionate over a softly blurred copy of the video, so every output is edge-to-edge. No AI-generated content; your video stays on your device.</span></div>
           <label id="ai-prompt-wrap" class="ai-prompt-wrap hidden" for="ai-prompt"><span>Describe the missing background (optional)</span><textarea id="ai-prompt" rows="3" maxlength="2000" placeholder="Example: Continue the beach, sky and waves naturally beyond the edges. Keep the person and camera movement unchanged."></textarea><small>Only used in AI Background Fill. Leave blank for an automatic scene-continuation prompt.</small></label>
