@@ -51,3 +51,17 @@ export function getSmartFillCrop(sourceWidth, sourceHeight, targetWidth, targetH
   const y = Math.max(0, Math.min(sourceHeight - cropHeight, focusY * sourceHeight - cropHeight / 2));
   return { x, y, width: cropWidth, height: cropHeight };
 }
+
+
+// Fit the complete source frame inside the destination without stretching or cropping.
+// The returned rectangle is centered and preserves the source aspect ratio.
+export function getContainRect(sourceWidth, sourceHeight, targetWidth, targetHeight, margin = 0) {
+  if (![sourceWidth, sourceHeight, targetWidth, targetHeight].every((value) => Number.isFinite(value) && value > 0)) {
+    throw new RangeError("Frame dimensions must be positive finite numbers.");
+  }
+  const safeMargin = Math.max(0, Math.min(0.12, Number.isFinite(margin) ? margin : 0));
+  const scale = Math.min(targetWidth / sourceWidth, targetHeight / sourceHeight) * (1 - safeMargin * 2);
+  const width = sourceWidth * scale;
+  const height = sourceHeight * scale;
+  return { x: (targetWidth - width) / 2, y: (targetHeight - height) / 2, width, height, scale };
+}
