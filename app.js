@@ -744,7 +744,7 @@ function resetProcessingUI() {
   state.rafId = null;
 }
 
-async function convertWithAI(platform, format, width, height) {
+async function convertWithAI(platform, format, width, height, jobId) {
   state.cancelled = false;
   elements.convertButton.disabled = true;
   elements.formatSection.classList.add("hidden");
@@ -754,45 +754,60 @@ async function convertWithAI(platform, format, width, height) {
   elements.progressSubtext.textContent = "Your video is sent only because you selected AI Background Fill.";
   elements.progressFill.style.width = "0%";
   elements.progressTime.textContent = "Preparing…";
-  const xhr = new XMLHttpRequest();
-  state.apiRequest = xhr;
-  xhr.open("POST", AI_BASE + "/api/ai-outpaint");
-  xhr.responseType = "blob";
-  xhr.timeout = 45 * 60 * 1000;
-  xhr.setRequestHeader("X-Target-Width", String(width));
-  xhr.setRequestHeader("X-Target-Height", String(height));
-  xhr.setRequestHeader("X-File-Name", (state.file.name || "source.mp4").replace(/[^a-zA-Z0-9._-]/g, "_"));
-  xhr.upload.onprogress = (event) => {
-    if (!event.lengthComputable) return;
-    const percent = Math.min(20, Math.round(event.loaded / event.total * 20));
-    elements.progressFill.style.width = percent + "%";
-    elements.progressTime.textContent = Math.round(event.loaded / event.total * 100) + "% uploaded";
-    if (event.loaded >= event.total) {
-      elements.progressLabel.textContent = "Generating the missing background";
-      elements.progressSubtext.textContent = "The self-hosted AI worker is extending the scene around your original footage.";
-      elements.progressTime.textContent = "AI rendering…";
-      elements.progressFill.style.width = "25%";
+
+  try {
+    const xhr = new XMLHttpRequest();
+    state.apiRequest = xhr;
+    const upload = await new Promise((resolve, reject) => {
+      xhr.open("POST", AI_BASE + "/api/ai-jobs");
+      xhr.timeout = 10 * 60 * 1000;
+      xhr.setRequestHeader("X-Target-Width", String(width));
+      xhr.setRequestHeader("X-Target-Height", String(height));
+      xhr.setRequestHeader("X-File-Name", (state.file.name || "source.mp4").replace(/[^a-zA-Z0-9._-]/g, "_"));
+      xhr.upload.onprogress = (event) => {
+        if (!event.lengthComputable) return;
+        const percent = Math.min(18, Math.round(event.loaded / event.total * 18));
+        elements.progressFill.style.width = percent + "%";
+        elements.progressTime.textContent = Math.round(event.loaded / event.total * 100) + "% uploaded";
+      };
+      xhr.onload = () => {
+        state.apiRequest = null;
+        if (xhr.status < 200 || xhr.status >= 300) {
+          try { reject(new Error(JSON.parse(xhr.responseText).error || "AI upload failed.")); }
+          catch { reject(new Error(xhr.responseText || "AI upload failed.")); }
+          return;
+        }
+        try { resolve(JSON.parse(xhr.responseText)); }
+        catch { reject(new Error("The AI worker returned an invalid job response.")); }
+      };
+      xhr.onerror = () => { state.apiRequest = null; reject(new Error("Could not reach the AI worker. Check the Cloudflare proxy and GPU service.")); };
+      xhr.ontimeout = () => { state.apiRequest = null; reject(new Error("The video upload timed out. Try a smaller source video.")); };
+      xhr.onabort = () => { state.apiRequest = null; reject(new Error("AI generation cancelled.")); };
+      xhr.send(state.file);
+    });
+    if (state.cancelled || jobId !== state.jobId) return;
+    if (!upload.id) throw new Error(upload.error || "The AI worker did not create a job.");
+    state.aiJobId = upload.id;
+    elements.progressLabel.textContent = "Generating the missing background";
+    elements.progressSubtext.textContent = "The self-hosted GPU worker is extending the scene. This can take several minutes.";
+    let status = upload;
+    while (!state.cancelled && jobId === state.jobId) {
+      await new Promise(resolve => setTimeout(resolve, 2500));
+      const response = await fetch(AI_BASE + "/api/ai-jobs/" + encodeURIComponent(upload.id), { cache: "no-store" });
+      if (!response.ok) throw new Error("Could not check AI job status (HTTP " + response.status + ").");
+      status = await response.json();
+      elements.progressFill.style.width = Math.max(18, Math.min(94, Number(status.progress) || 18)) + "%";
+      elements.progressTime.textContent = status.status === "queued" ? "Waiting for GPU…" : (Number(status.progress) || 0) + "%";
+      elements.progressSubtext.textContent = status.message || "AI video generation is running.";
+      if (status.status === "failed") throw new Error(status.error || "AI outpainting failed.");
+      if (status.status === "cancelled") throw new Error("AI generation was cancelled.");
+      if (status.status === "completed") break;
     }
-  };
-  xhr.onload = async () => {
-    state.apiRequest = null;
-    if (state.cancelled) return resetProcessingUI();
-    if (xhr.status < 200 || xhr.status >= 300) {
-      let message = "The AI background-fill service could not complete this video.";
-      try {
-        const raw = await xhr.response.text();
-        try { message = JSON.parse(raw).error || message; } catch { message = raw.slice(0, 700) || message; }
-      } catch {}
-      showError(message);
-      resetProcessingUI();
-      return;
-    }
-    const blob = new Blob([xhr.response], { type: "video/mp4" });
-    if (!blob.size) {
-      showError("The AI worker returned an empty video.");
-      resetProcessingUI();
-      return;
-    }
+    if (state.cancelled || jobId !== state.jobId) return;
+    const resultResponse = await fetch(AI_BASE + "/api/ai-jobs/" + encodeURIComponent(upload.id) + "/result", { cache: "no-store" });
+    if (!resultResponse.ok) throw new Error("The AI job finished, but its MP4 could not be downloaded.");
+    const blob = await resultResponse.blob();
+    if (!blob.size) throw new Error("The AI worker returned an empty video.");
     clearOutput();
     state.outputUrl = URL.createObjectURL(blob);
     elements.resultPreview.src = state.outputUrl;
@@ -805,23 +820,15 @@ async function convertWithAI(platform, format, width, height) {
     elements.progressFill.style.width = "100%";
     elements.progressSection.classList.add("hidden");
     elements.resultSection.classList.remove("hidden");
-    resetProcessingUI();
-  };
-  xhr.onerror = () => {
+  } catch (error) {
+    if (!state.cancelled && jobId === state.jobId) showError(error.message || "AI background fill could not complete.");
+  } finally {
     state.apiRequest = null;
-    if (!state.cancelled) showError("Could not reach the AI worker. Check the Cloudflare AI proxy and GPU worker deployment.");
-    resetProcessingUI();
-  };
-  xhr.ontimeout = () => {
-    state.apiRequest = null;
-    if (!state.cancelled) showError("The AI worker took too long to respond. Try a shorter clip or check the GPU worker logs.");
-    resetProcessingUI();
-  };
-  xhr.onabort = () => {
-    state.apiRequest = null;
-    resetProcessingUI();
-  };
-  xhr.send(state.file);
+    if (jobId === state.jobId) {
+      state.aiJobId = null;
+      resetProcessingUI();
+    }
+  }
 }
 
 async function convertWithBackend(platform, format, width, height) {
@@ -1056,7 +1063,7 @@ async function convertVideo() {
       showError("AI Background Fill is not configured yet. Deploy the self-hosted GPU worker and set the reframe-ai-base URL first.");
       return;
     }
-    return convertWithAI(platform, format, width, height);
+    return convertWithAI(platform, format, width, height, jobId);
   }
   if (API_BASE) return convertWithBackend(platform, format, width, height);
   abortDiskOutput();
