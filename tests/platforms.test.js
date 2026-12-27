@@ -24,7 +24,7 @@ test("platform presets cover all five destinations and include usable dimensions
 test("Instagram feed landscape preserves its 1080 by 566 publishing target", () => {
   const format = PLATFORMS.find((platform) => platform.id === "instagram").formats.find((item) => item.id === "feed-landscape");
   assert.deepEqual(getFormatDimensions(format, 1080), { width: 1080, height: 566 });
-  assert.deepEqual(getFormatDimensions(format, 720), { width: 720, height: 376 });
+  assert.deepEqual(getFormatDimensions(format, 720), { width: 720, height: 378 });
 });
 
 

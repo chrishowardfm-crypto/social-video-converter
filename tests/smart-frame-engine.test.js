@@ -9,25 +9,32 @@ import {
 const subject = { left: 0.42, right: 0.58, top: 0.08, bottom: 0.72, x: 0.5, y: 0.4, width: 0.16, height: 0.64, area: 0.1024 };
 const tallSubject = { left: 0.35, right: 0.65, top: 0.02, bottom: 0.98, x: 0.5, y: 0.5, width: 0.3, height: 0.96, area: 0.288 };
 
-test("16:9 output always preserves the complete source frame regardless of subject tracking", () => {
-  for (const subjectBounds of [null, subject, tallSubject]) {
-    const plan = getSmartFramePlan(1080, 1920, 1920, 1080, subjectBounds);
-    assert.equal(plan.mode, "contain");
-    assert.equal(plan.reason, "landscape-16x9-full-frame");
-    assert.equal(plan.crop, null);
-    assert.ok(plan.fit.width <= 1920 && plan.fit.height <= 1080);
-    assert.ok(Math.abs(plan.fit.width / plan.fit.height - 1080 / 1920) < 1e-9);
-  }
+test("16:9 output uses a subject-aware fill crop instead of shrinking portrait footage", () => {
+  const plan = getSmartFramePlan(1080, 1920, 1920, 1080, null);
+  assert.equal(plan.mode, "crop");
+  assert.equal(plan.reason, "subject-not-confident-fill");
+  assert.equal(plan.crop.width, 1080);
+  assert.ok(Math.abs(plan.crop.width / plan.crop.height - 16 / 9) < 1e-9);
+  assert.ok(plan.crop.y >= 0 && plan.crop.y + plan.crop.height <= 1920);
 });
 
-test("16:9 output preserves a complete landscape source without zooming or cropping", () => {
+test("16:9 crop keeps a detected subject in frame on a non-16:9 landscape source", () => {
+  const upperSubject = { left: 0.2, right: 0.4, top: 0.05, bottom: 0.35, x: 0.3, y: 0.2, width: 0.2, height: 0.3, area: 0.06 };
+  const plan = getSmartFramePlan(1920, 1440, 1920, 1080, upperSubject);
+  assert.equal(plan.mode, "crop");
+  assert.equal(plan.reason, "subject-safe-crop");
+  assert.equal(plan.crop.width, 1920);
+  assert.equal(plan.crop.height, 1080);
+  assert.ok(plan.crop.y >= 0 && plan.crop.y + plan.crop.height <= 1440);
+});
+
+test("matching 16:9 source and output retain the complete frame without scaling distortion", () => {
   const plan = getSmartFramePlan(3840, 2160, 1920, 1080, subject);
-  assert.equal(plan.mode, "contain");
-  assert.equal(plan.reason, "landscape-16x9-full-frame");
-  assert.equal(plan.fit.x, 0);
-  assert.equal(plan.fit.y, 0);
-  assert.equal(plan.fit.width, 1920);
-  assert.equal(plan.fit.height, 1080);
+  assert.equal(plan.mode, "crop");
+  assert.equal(plan.crop.x, 0);
+  assert.equal(plan.crop.y, 0);
+  assert.equal(plan.crop.width, 3840);
+  assert.equal(plan.crop.height, 2160);
 });
 
 test("destination ratio gets a source-bounded crop that keeps the detected subject safe", () => {

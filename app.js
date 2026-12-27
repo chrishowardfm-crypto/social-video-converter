@@ -1,5 +1,5 @@
 import { PLATFORMS, getFormatDimensions } from "./platforms.js";
-import { smoothSubjectTrack, interpolateSubject, drawSmartFrame } from "./smart-frame-engine.js?v=3";
+import { smoothSubjectTrack, interpolateSubject, drawSmartFrame } from "./smart-frame-engine.js?v=4";
 
 
 const MAX_FILE_BYTES = 100 * 1024 * 1024;
@@ -386,7 +386,7 @@ async function analyzeMainSubject(jobId) {
   elements.convertButton.disabled = true;
   elements.progressLabel.textContent = "Finding your subject";
   elements.progressSubtext.textContent = "On-device pose and face tracking is locating safe crop boundaries.";
-  const worker = new Worker("./analysis-worker.js?v=7", { type: "module" });
+  const worker = new Worker("./analysis-worker.js?v=8", { type: "module" });
   state.analysisWorker = worker;
   let rejectPending = null;
   let settled = false;
@@ -713,7 +713,7 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
   }
 
   return await new Promise((resolve, reject) => {
-    const worker = new Worker("./video-worker.js?v=13", { type: "module" });
+    const worker = new Worker("./video-worker.js?v=14", { type: "module" });
     state.worker = worker;
 
     let settled = false;

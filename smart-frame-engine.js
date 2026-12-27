@@ -6,8 +6,8 @@
  * are normalized (0..1); crop rectangles are source pixels.
  *
  * This engine never stretches source imagery. It uses a subject-safe crop when
- * possible; when the crop cannot contain the detected subject, it preserves
- * the complete source frame over a softened, source-derived full-bleed canvas.
+ * possible and a centered or subject-biased fill crop when tracking is missing
+ * or a detected subject is larger than the available crop window.
  */
 
 const EPSILON = 1e-6;
@@ -161,7 +161,8 @@ export function getCoverRect(sourceWidth, sourceHeight, targetWidth, targetHeigh
 /**
  * Decide the crop independently for each target ratio. Subject bounds include
  * headroom and side-room; the crop is clamped to source edges and accepted only
- * if every detected bound remains visible. No subject or unsafe crop means fit.
+ * if every detected bound remains visible. Missing or unsafe tracking uses a
+ * source-bounded fill crop, biased toward the detected subject when available.
  */
 export function getSmartFramePlan(sourceWidth, sourceHeight, targetWidth, targetHeight, subject = null) {
   if (!finitePositive(sourceWidth, sourceHeight, targetWidth, targetHeight)) {
@@ -171,11 +172,6 @@ export function getSmartFramePlan(sourceWidth, sourceHeight, targetWidth, target
   const backdrop = getCoverRect(sourceWidth, sourceHeight, targetWidth, targetHeight);
   const ratio = targetWidth / targetHeight;
   const sourceRatio = sourceWidth / sourceHeight;
-  // Landscape 16:9 is a presentation format: preserve every source pixel and
-  // fit it proportionally. The blurred cover layer fills any remaining bars.
-  if (Math.abs(ratio - 16 / 9) < 0.002) {
-    return { mode: "contain", reason: "landscape-16x9-full-frame", fit, backdrop, crop: null };
-  }
   const cropWidth = sourceRatio > ratio ? sourceHeight * ratio : sourceWidth;
   const cropHeight = sourceRatio > ratio ? sourceHeight : sourceWidth / ratio;
   const validSubject = subject && [subject.left, subject.top, subject.right, subject.bottom].every(Number.isFinite);
