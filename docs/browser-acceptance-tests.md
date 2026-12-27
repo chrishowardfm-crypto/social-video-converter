@@ -1,39 +1,38 @@
 # Browser acceptance test checklist
 
-These checks exercise the real media pipeline. The Node test suite does **not** replace them: it tests deterministic subject-tracking helpers and JavaScript syntax, not the full range of browser decoding, encoding, audio muxing, or disk writes.
+These checks exercise the real media pipeline. Automated tests do not replace real-device validation of codecs, playback, audio sync, memory pressure, or subject tracking.
 
 ## Automated Chromium smoke test
 
-The GitHub Actions workflow `.github/workflows/browser-e2e.yml` launches Chromium, creates a short synthetic WebM clip with video and an audio tone, uploads it through the actual file picker, exports an Instagram portrait MP4 using Proportional Resize, waits for the output preview, and downloads the result. This verifies the main browser worker/export/download path on each pull request and push.
+GitHub Actions launches Chromium, creates a short synthetic WebM clip with video and audio, imports it through the file picker, exports an Instagram portrait MP4 using Automatic Smart Frame, loads the output preview, checks exact dimensions and edge coverage, and downloads the result.
 
-This smoke test uses a synthetic clip and one browser. It does **not** prove Smart Fill/MediaPipe tracking, MOV/phone codec compatibility, audio synchronization quality, large-file File System Access API streaming, cancellation, or Safari/Firefox support.
+This validates one Chromium conversion path. It does not prove compatibility with every source codec, iOS device, Safari/Firefox version, audio layout, rotated MOV, large-file save path, or every subject-tracking scenario.
 
 ## Manual test environment
 
-- Use the latest stable Google Chrome or Microsoft Edge on desktop.
-- Serve the repository over http://localhost for local testing, or deploy it to an HTTPS preview. Do not open index.html as a file URL.
-- Keep the browser console and DevTools Network panel open. Confirm the app does not POST the selected source video to a Reframe server.
-- Prepare authorized test clips: a short portrait MP4 with audio, a landscape MP4 with audio, a MOV, a WebM, a clip with rotation metadata if available, and a source file larger than 40 MB. Include a clip with a visible face moving across the frame and one with no detectable face.
+- Test current Chrome, Edge, Firefox, and Safari where available.
+- Test desktop Windows/macOS and at least one current iPhone/iPad and Android device.
+- Serve from HTTPS (or localhost for development); modern media APIs are restricted on insecure origins.
+- Prepare portrait and landscape MP4 clips with audio, MOV, WebM, a rotated clip, a moving person, a person near the edge, multiple people, no visible person, and a source larger than 40 MB.
 
-## Core conversion checks
+## Core automatic-framing checks
 
-1. Load each supported test clip. Confirm the preview, duration, dimensions, and selected filename are correct.
-2. Choose a vertical preset and export using **Automatic Smart Frame**. Confirm the face/person stays reasonably in frame as it moves; check the beginning, middle, and end. If no subject is detected or a crop would cut them off, confirm the complete source remains visible over the blurred source-derived background.
-5. Play each output from beginning to end. Confirm it opens as MP4, has the requested dimensions, and audio remains present and synchronized.
-6. Repeat with landscape input, MOV, WebM, and a rotated clip. Record unsupported source/codec cases as compatibility failures rather than assuming all browsers support them.
+1. Import each clip and confirm metadata and preview load.
+2. Export landscape footage to portrait and portrait footage to landscape.
+3. Export a person moving across the frame; inspect beginning, middle, and end for crop jumps and cut-off limbs or heads.
+4. Export clips where the subject touches an edge or multiple people appear; verify the system chooses full-frame containment when a safe crop is not possible.
+5. Export footage with no detectable person; verify the complete source remains visible over a full-bleed, softened source-derived background.
+6. Confirm output dimensions exactly match the selected preset, foreground proportions are preserved, and there are no black bars or stretched faces.
+7. Play the full output and check audio presence and synchronization.
 
 ## Large-file and cancellation checks
 
-1. Select a source larger than 40 MB in a browser that supports the File System Access API and is running in a secure context.
-2. Start export and confirm the browser asks for a save location. Choose a writable local destination.
-3. Let the export finish. Confirm the saved file is non-empty, playable, has the requested dimensions, and retains synchronized audio.
-4. Repeat and cancel during encoding. Confirm the operation stops, the UI returns to an idle/usable state, and no partially written output is presented as complete.
-5. Repeat and cancel or close the save picker before encoding begins. Confirm the app reports cancellation cleanly and remains usable.
-6. Test a small file and, where possible, a browser without the File System Access API. Confirm the in-memory download path still works.
-7. Start a conversion, then select a different source file. Confirm the previous job is cancelled and cannot overwrite or replace the new source's result.
+1. In a supported secure-context browser, select a source larger than 40 MB and verify the save-location prompt and streamed output.
+2. Confirm the saved file is non-empty, playable, and has the requested dimensions and synchronized audio.
+3. Cancel during analysis and during encoding; verify the UI recovers and no partial result is presented as complete.
+4. Test browsers without the File System Access API and verify the in-memory download path works.
+5. Replace the source during processing and confirm the old job cannot overwrite the new result.
 
-## Record results
+## Release criteria
 
-For every manual run, record browser/version, operating system, source container/codec, source size and duration, selected preset/resolution/framing mode, whether the save picker appeared, export duration, output size, audio sync, playback result, and console errors.
-
-Do not mark the release as fully browser-validated until the manual core conversion checks and large-file/cancellation checks have been completed on real files in current Chrome and Edge. A successful automated Chromium smoke test confirms one synthetic WebM-to-MP4 path, not broad media compatibility.
+Do not claim universal browser/device compatibility based only on Chromium CI. Record browser/version, OS/device, source container/codec, file size/duration, destination dimensions, analysis result, export time, audio sync, download path, and console errors. If a browser lacks WebCodecs, OffscreenCanvas, or H.264 encoding support, the app must report the limitation clearly rather than silently producing a broken file.
