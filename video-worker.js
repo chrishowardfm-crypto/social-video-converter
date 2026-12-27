@@ -1,5 +1,5 @@
 import * as mediaModule from "https://esm.sh/mediabunny@1.66.8";
-import { getAiFitScale, getSmartFillCrop } from "./subject-tracking.js?v=2";
+import { getSmartFillCrop, getContainRect } from "./subject-tracking.js?v=3";
 
 let activeJob = null;
 let activeConversion = null;
@@ -83,19 +83,20 @@ self.onmessage = async (event) => {
         sample.draw(context, crop.x, crop.y, crop.width, crop.height, 0, 0, width, height);
         context.filter = "none";
       } else if (framingMode === "smart-fit") {
+        // Balanced framing: use a soft, low-resolution extension for the empty
+        // canvas area, but render the entire source frame at the largest possible
+        // proportional size. Never enlarge the subject independently or crop it.
         backgroundContext.fillStyle = "#111";
         backgroundContext.fillRect(0, 0, backgroundCanvas.width, backgroundCanvas.height);
-        backgroundContext.filter = "blur(12px) brightness(.66)";
+        backgroundContext.filter = "blur(18px) brightness(.58) saturate(.82)";
         sample.drawWithFit(backgroundContext, { fit: "cover" });
         backgroundContext.filter = "none";
         context.drawImage(backgroundCanvas, 0, 0, width, height);
-        const focus = subjectAt(sample.timestamp);
-        const containScale = Math.min(width / sourceWidth, height / sourceHeight);
-        const aiScale = getAiFitScale(focus, sourceWidth, sourceHeight, width, height);
-        const drawWidth = sourceWidth * containScale * aiScale;
-        const drawHeight = sourceHeight * containScale * aiScale;
+        const rect = getContainRect(sourceWidth, sourceHeight, width, height, 0.015);
+        context.filter = "brightness(1.025) contrast(1.015)";
         sample.draw(context, 0, 0, sourceWidth, sourceHeight,
-          (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
+          rect.x, rect.y, rect.width, rect.height);
+        context.filter = "none";
       } else {
         sample.drawWithFit(context, { fit: "contain" });
       }
