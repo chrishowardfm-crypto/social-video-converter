@@ -18,6 +18,8 @@ const JOB_TTL_MS = Number(process.env.AI_JOB_TTL_MS || 2 * 60 * 60 * 1000);
 const ALLOWED_ORIGIN = process.env.AI_ALLOWED_ORIGIN || "";
 const ACCESS_TOKEN = process.env.AI_ACCESS_TOKEN || "";
 const COMFY_URL = (process.env.COMFYUI_URL || "http://127.0.0.1:8188").replace(/\/+$/, "");
+const COMFY_INPUT_DIR = process.env.COMFYUI_INPUT_DIR || "";
+const COMFY_OUTPUT_DIR = process.env.COMFYUI_OUTPUT_DIR || "";
 const WORKFLOW_PATH = process.env.AI_WORKFLOW_PATH || "";
 const VIDEO_NODE = process.env.AI_VIDEO_NODE_ID || "5060";
 const VIDEO_FIELD = process.env.AI_VIDEO_FIELD || "video";
@@ -104,7 +106,14 @@ async function uploadToComfy(filePath, filename) {
   if (!response.ok) throw new Error("ComfyUI could not accept the video upload (HTTP " + response.status + ").");
   const result = await response.json();
   if (!result.name) throw new Error("ComfyUI did not return the uploaded video filename.");
-  return result.name;
+  return { name: result.name, subfolder: result.subfolder || "", type: result.type || "input" };
+}
+async function removeComfyFile(root, file) {
+  if (!root || !file?.filename) return;
+  const base = path.resolve(root);
+  const target = path.resolve(base, String(file.subfolder || ""), String(file.filename));
+  if (target === base || !target.startsWith(base + path.sep)) return;
+  await rm(target, { force: true }).catch(() => {});
 }
 async function runCommand(command, args, timeoutMs) {
   return await new Promise((resolve, reject) => {
@@ -161,10 +170,12 @@ async function executeJob(job) {
   job.message = "Preparing the AI workflow.";
   job.startedAt = Date.now();
   job.controller = new AbortController();
+  let uploaded = null;
+  let generated = null;
   try {
     const workflow = structuredClone(workflowTemplate);
-    const uploadedName = await uploadToComfy(job.inputPath, path.basename(job.inputPath));
-    getNode(workflow, VIDEO_NODE, VIDEO_FIELD)[VIDEO_FIELD] = uploadedName;
+    uploaded = await uploadToComfy(job.inputPath, path.basename(job.inputPath));
+    getNode(workflow, VIDEO_NODE, VIDEO_FIELD)[VIDEO_FIELD] = uploaded.name;
     const [rw, rh] = ratioParts(job.width, job.height);
     getNode(workflow, RATIO_W_NODE, RATIO_W_FIELD)[RATIO_W_FIELD] = rw;
     getNode(workflow, RATIO_H_NODE, RATIO_H_FIELD)[RATIO_H_FIELD] = rh;
@@ -184,7 +195,7 @@ async function executeJob(job) {
     }
     job.promptId = queueResult.prompt_id;
     job.message = "The AI model is generating the new background. This can take several minutes.";
-    const generated = await waitForOutput(job, queueResult.prompt_id);
+    generated = await waitForOutput(job, queueResult.prompt_id);
     const params = new URLSearchParams({ filename: generated.filename, subfolder: generated.subfolder || "", type: generated.type || "output" });
     const resultResponse = await fetch(COMFY_URL + "/view?" + params, { signal: job.controller.signal });
     if (!resultResponse.ok) throw new Error("ComfyUI finished but could not return the generated video.");
@@ -215,6 +226,8 @@ async function executeJob(job) {
     job.completedAt = Date.now();
   } finally {
     job.controller = null;
+    if (uploaded) await removeComfyFile(COMFY_INPUT_DIR, { filename: uploaded.name, subfolder: uploaded.subfolder });
+    if (generated) await removeComfyFile(COMFY_OUTPUT_DIR, generated);
     if (job.status !== "completed" && job.directory) await rm(job.directory, { recursive: true, force: true }).catch(() => {});
     activeJobs -= 1;
     processQueue();
