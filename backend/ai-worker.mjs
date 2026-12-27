@@ -12,7 +12,7 @@ const pipe = promisify(pipeline);
 const PORT = Number(process.env.PORT || 8090);
 const MAX_BYTES = Number(process.env.AI_MAX_UPLOAD_MB || 100) * 1048576;
 const MAX_JOB_MS = Number(process.env.AI_MAX_JOB_MS || 45 * 60 * 1000);
-const MAX_CONCURRENT = Number(process.env.AI_MAX_CONCURRENT || 1);
+const MAX_CONCURRENT = 1; // ComfyUI interrupt is global; serialize jobs so cancellation cannot stop another render.
 const MAX_QUEUE = Number(process.env.AI_MAX_QUEUE || 4);
 const JOB_TTL_MS = Number(process.env.AI_JOB_TTL_MS || 2 * 60 * 60 * 1000);
 const ALLOWED_ORIGIN = process.env.AI_ALLOWED_ORIGIN || "";
@@ -21,9 +21,13 @@ const COMFY_URL = (process.env.COMFYUI_URL || "http://127.0.0.1:8188").replace(/
 const WORKFLOW_PATH = process.env.AI_WORKFLOW_PATH || "";
 const VIDEO_NODE = process.env.AI_VIDEO_NODE_ID || "5060";
 const VIDEO_FIELD = process.env.AI_VIDEO_FIELD || "video";
-const RATIO_NODE = process.env.AI_RATIO_NODE_ID || "5151";
+const RATIO_W_NODE = process.env.AI_RATIO_W_NODE_ID || "5151:5097";
 const RATIO_W_FIELD = process.env.AI_RATIO_W_FIELD || "value";
-const RATIO_H_FIELD = process.env.AI_RATIO_H_FIELD || "value_1";
+const RATIO_H_NODE = process.env.AI_RATIO_H_NODE_ID || "5151:5098";
+const RATIO_H_FIELD = process.env.AI_RATIO_H_FIELD || "value";
+const PROMPT_NODE = process.env.AI_PROMPT_NODE_ID || "5151:5138";
+const PROMPT_FIELD = process.env.AI_PROMPT_FIELD || "text";
+const DEFAULT_PROMPT = "Extend the existing video scene naturally beyond the original frame. Preserve the original subject, action, camera movement, perspective, lighting, color, and visual style. Generate only the missing areas around the original footage; do not change the central subject or invent a different scene.";
 const OUTPUT_NODE = process.env.AI_OUTPUT_NODE_ID || "5152";
 const POLL_MS = Number(process.env.AI_POLL_MS || 2500);
 const jobs = new Map();
@@ -43,7 +47,7 @@ function cors(req, res) {
   if (origin) res.setHeader("Access-Control-Allow-Origin", origin);
   res.setHeader("Vary", "Origin");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Target-Width, X-Target-Height, X-File-Name");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Target-Width, X-Target-Height, X-File-Name, X-Scene-Prompt");
   res.setHeader("Access-Control-Expose-Headers", "Content-Disposition, Content-Length");
   res.setHeader("Access-Control-Max-Age", "600");
   return true;
@@ -162,8 +166,9 @@ async function executeJob(job) {
     const uploadedName = await uploadToComfy(job.inputPath, path.basename(job.inputPath));
     getNode(workflow, VIDEO_NODE, VIDEO_FIELD)[VIDEO_FIELD] = uploadedName;
     const [rw, rh] = ratioParts(job.width, job.height);
-    getNode(workflow, RATIO_NODE, RATIO_W_FIELD)[RATIO_W_FIELD] = rw;
-    getNode(workflow, RATIO_NODE, RATIO_H_FIELD)[RATIO_H_FIELD] = rh;
+    getNode(workflow, RATIO_W_NODE, RATIO_W_FIELD)[RATIO_W_FIELD] = rw;
+    getNode(workflow, RATIO_H_NODE, RATIO_H_FIELD)[RATIO_H_FIELD] = rh;
+    getNode(workflow, PROMPT_NODE, PROMPT_FIELD)[PROMPT_FIELD] = job.prompt || DEFAULT_PROMPT;
     job.progress = 20;
     job.message = "Submitting the LTX 2.3 video-outpainting workflow.";
     const queued = await fetch(COMFY_URL + "/prompt", {
@@ -192,7 +197,7 @@ async function executeJob(job) {
     const finalPath = path.join(job.directory, "reframe-ai-outpaint.mp4");
     await runCommand("ffmpeg", [
       "-hide_banner", "-loglevel", "error", "-y", "-i", rawPath,
-      "-map", "0:v:0", "-map", "0:a?", "-vf", "scale=" + job.width + ":" + job.height + ":flags=lanczos,setsar=1",
+      "-map", "0:v:0", "-map", "0:a?", "-vf", "scale=" + job.width + ":" + job.height + ":force_original_aspect_ratio=increase:flags=lanczos,crop=" + job.width + ":" + job.height + ",setsar=1",
       "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
       "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", finalPath
     ], Math.min(MAX_JOB_MS, 15 * 60 * 1000));
@@ -246,7 +251,8 @@ async function createJob(req, res) {
     });
     await pipe(req, limiter, fs.createWriteStream(inputPath, { flags: "wx" }));
     if (!received) throw new Error("The uploaded video is empty.");
-    const job = { id, width, height, directory, inputPath, status: "queued", progress: 2, message: "Video uploaded. Waiting for GPU capacity.", createdAt: Date.now(), cancelled: false };
+    const prompt = String(req.headers["x-scene-prompt"] || "").trim().slice(0, 2000);
+    const job = { id, width, height, prompt, directory, inputPath, status: "queued", progress: 2, message: "Video uploaded. Waiting for GPU capacity.", createdAt: Date.now(), cancelled: false };
     jobs.set(id, job);
     queue.push(job);
     processQueue();
@@ -294,7 +300,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
   if (req.method === "GET" && url.pathname === "/health") return json(res, 200, { status: "ok", service: "reframe-ai-outpaint", activeJobs, queuedJobs: queue.length, workflowConfigured: Boolean(workflowTemplate) });
   if (!authorized(req)) return json(res, 401, { error: "AI worker authorization failed." });
-  if (rateLimited(req)) return json(res, 429, { error: "Too many AI requests. Please try again later." });
+  if (req.method === "POST" && rateLimited(req)) return json(res, 429, { error: "Too many AI submissions. Please try again later." });
   if (req.method === "POST" && url.pathname === "/api/ai-jobs") return createJob(req, res);
   if (handleJobRoute(req, res, url.pathname)) return;
   return json(res, 404, { error: "Not found." });
@@ -309,8 +315,9 @@ try {
   workflowTemplate = JSON.parse(await readFile(WORKFLOW_PATH, "utf8"));
   if (!workflowTemplate || typeof workflowTemplate !== "object" || Array.isArray(workflowTemplate)) throw new Error("The ComfyUI API workflow must be a node object.");
   getNode(workflowTemplate, VIDEO_NODE, VIDEO_FIELD);
-  getNode(workflowTemplate, RATIO_NODE, RATIO_W_FIELD);
-  getNode(workflowTemplate, RATIO_NODE, RATIO_H_FIELD);
+  getNode(workflowTemplate, RATIO_W_NODE, RATIO_W_FIELD);
+  getNode(workflowTemplate, RATIO_H_NODE, RATIO_H_FIELD);
+  getNode(workflowTemplate, PROMPT_NODE, PROMPT_FIELD);
   if (!workflowTemplate[String(OUTPUT_NODE)]) throw new Error("The configured output node does not exist in the API workflow.");
 } catch (error) {
   console.error("Could not load AI workflow:", error.message);
