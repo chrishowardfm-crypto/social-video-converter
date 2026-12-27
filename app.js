@@ -52,6 +52,8 @@ const elements = {
   resolutionSelect: $("#resolution-select"),
   codecSelect: $("#codec-select"),
   framingSelect: $("#framing-select"),
+  aiPromptWrap: $("#ai-prompt-wrap"),
+  aiPrompt: $("#ai-prompt"),
   convertButton: $("#convert-button"),
   progressSection: $("#progress-section"),
   progressLabel: $("#progress-label"),
@@ -765,6 +767,7 @@ async function convertWithAI(platform, format, width, height, jobId) {
       xhr.setRequestHeader("X-Target-Width", String(width));
       xhr.setRequestHeader("X-Target-Height", String(height));
       xhr.setRequestHeader("X-File-Name", (state.file.name || "source.mp4").replace(/[^a-zA-Z0-9._-]/g, "_"));
+      xhr.setRequestHeader("X-Scene-Prompt", (elements.aiPrompt?.value || "").trim().slice(0, 2000));
       xhr.upload.onprogress = (event) => {
         if (!event.lengthComputable) return;
         const percent = Math.min(18, Math.round(event.loaded / event.total * 18));
@@ -1206,8 +1209,10 @@ function setupEvents() {
   elements.codecSelect.addEventListener("change", () => {
     elements.convertButton.disabled = !state.file || !state.platform;
   });
+  elements.aiPromptWrap?.classList.toggle("hidden", elements.framingSelect.value !== "ai-outpaint");
   elements.framingSelect.addEventListener("change", () => {
     state.framingMode = elements.framingSelect.value;
+    elements.aiPromptWrap?.classList.toggle("hidden", state.framingMode !== "ai-outpaint");
     const note = $(".framing-note span:last-child");
     if (note) note.innerHTML = state.framingMode === "ai-outpaint"
       ? "<strong>AI Background Fill · optional GPU processing.</strong> Sends this video to the configured self-hosted AI worker to generate the missing scene around the original footage. Processing may take several minutes and depends on available GPU capacity."
