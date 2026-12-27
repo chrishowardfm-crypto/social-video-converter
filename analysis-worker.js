@@ -46,6 +46,8 @@ self.onmessage = async (event) => {
       const box = item.boundingBox;
       return {
         area: box.width * box.height,
+        width: box.width,
+        height: box.height,
         x: Math.max(0.02, Math.min(0.98, (box.originX + box.width / 2) / bitmap.width)),
         y: Math.max(0.02, Math.min(0.98, (box.originY + box.height / 2) / bitmap.height))
       };
@@ -53,7 +55,11 @@ self.onmessage = async (event) => {
     const previous = lastPoint;
     const best = selectSubjectCandidate(candidates, previous);
     if (best) lastPoint = { x: best.x, y: best.y };
-    self.postMessage({ type: "frame-result", index, point: best ? lastPoint : null });
+    self.postMessage({
+      type: "frame-result",
+      index,
+      point: best ? { ...lastPoint, width: best.width / bitmap.width, height: best.height / bitmap.height } : null
+    });
   } catch (error) {
     self.postMessage({ type: "error", message: error?.message || "AI face detection failed on a video frame." });
   } finally {
