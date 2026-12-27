@@ -1,5 +1,5 @@
 import * as mediaModule from "https://esm.sh/mediabunny@1.66.8";
-import { getAiFitScale } from "./subject-tracking.js";
+import { getAiFitScale, getSmartFillCrop } from "./subject-tracking.js";
 
 let activeJob = null;
 let activeConversion = null;
@@ -77,12 +77,11 @@ self.onmessage = async (event) => {
       context.imageSmoothingQuality = "high";
 
       if (framingMode === "smart-fill") {
-        const cropWidth = sourceRatio > targetRatio ? sourceHeight * targetRatio : sourceWidth;
-        const cropHeight = sourceRatio > targetRatio ? sourceHeight : sourceWidth / targetRatio;
         const focus = subjectAt(sample.timestamp);
-        const sx = Math.max(0, Math.min(sourceWidth - cropWidth, focus.x * sourceWidth - cropWidth / 2));
-        const sy = Math.max(0, Math.min(sourceHeight - cropHeight, focus.y * sourceHeight - cropHeight / 2));
-        sample.draw(context, sx, sy, cropWidth, cropHeight, 0, 0, width, height);
+        const crop = getSmartFillCrop(sourceWidth, sourceHeight, width, height, focus);
+        context.filter = "brightness(1.06) contrast(1.05) saturate(1.02)";
+        sample.draw(context, crop.x, crop.y, crop.width, crop.height, 0, 0, width, height);
+        context.filter = "none";
       } else if (framingMode === "smart-fit") {
         backgroundContext.fillStyle = "#111";
         backgroundContext.fillRect(0, 0, backgroundCanvas.width, backgroundCanvas.height);
@@ -111,7 +110,7 @@ self.onmessage = async (event) => {
       video: {
         codec: "avc",
         quality: new media.Quality("high"),
-        latencyMode: "quality",
+        latencyMode: "realtime",
         hardwareAcceleration: "no-preference",
         contentHint: "motion",
         forceTranscode: true,

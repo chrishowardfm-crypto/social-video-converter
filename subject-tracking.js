@@ -35,3 +35,19 @@ export function getAiFitScale(subject, sourceWidth, sourceHeight, targetWidth, t
   }
   return Math.max(0.42, Math.min(1, scale));
 }
+
+
+// Return a full-bleed crop matching the output ratio, positioned around the
+// tracked subject. Aspect-ratio mismatches require cropping or empty space;
+// this mode chooses cropping so the output canvas is filled edge-to-edge.
+export function getSmartFillCrop(sourceWidth, sourceHeight, targetWidth, targetHeight, subject = null) {
+  const targetRatio = targetWidth / targetHeight;
+  const sourceRatio = sourceWidth / sourceHeight;
+  const cropWidth = sourceRatio > targetRatio ? sourceHeight * targetRatio : sourceWidth;
+  const cropHeight = sourceRatio > targetRatio ? sourceHeight : sourceWidth / targetRatio;
+  const focusX = Math.max(0, Math.min(1, Number.isFinite(subject?.x) ? subject.x : 0.5));
+  const focusY = Math.max(0, Math.min(1, Number.isFinite(subject?.y) ? subject.y : 0.5));
+  const x = Math.max(0, Math.min(sourceWidth - cropWidth, focusX * sourceWidth - cropWidth / 2));
+  const y = Math.max(0, Math.min(sourceHeight - cropHeight, focusY * sourceHeight - cropHeight / 2));
+  return { x, y, width: cropWidth, height: cropHeight };
+}
