@@ -205,3 +205,9 @@ footer { max-width: 1160px; min-height: 69px; margin: auto; padding: 12px 32px; 
   .result-meta > div { padding: 8px 7px; }
   .result-meta strong { font-size: 10px; }
 }
+
+
+.ai-prompt-wrap { display: flex; flex-direction: column; gap: 7px; margin-top: 12px; color: #55556b; font-size: 11px; font-weight: 650; }
+.ai-prompt-wrap textarea { width: 100%; min-height: 72px; resize: vertical; border: 1px solid #e5e4ed; border-radius: 8px; padding: 10px 11px; color: var(--ink); background: #fff; font: 400 11px/1.5 Inter, ui-sans-serif, system-ui, sans-serif; outline: none; }
+.ai-prompt-wrap textarea:focus { border-color: #9688f1; box-shadow: 0 0 0 2px rgba(129, 113, 239, .12); }
+.ai-prompt-wrap small { color: #858599; font-size: 9px; font-weight: 400; line-height: 1.45; }
