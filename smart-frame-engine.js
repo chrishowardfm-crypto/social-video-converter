@@ -199,8 +199,15 @@ export function getSmartFramePlan(sourceWidth, sourceHeight, targetWidth, target
   const x = clamp(centerX - cropWidth / 2, 0, sourceWidth - cropWidth);
   const y = clamp(centerY - cropHeight / 2, 0, sourceHeight - cropHeight);
   const crop = { x, y, width: cropWidth, height: cropHeight };
-  const safe = left - safeX >= x - 0.5 && right + safeX <= x + cropWidth + 0.5 &&
-    top - safeY >= y - 0.5 && bottom + safeY <= y + cropHeight + 0.5;
+  // Safety padding may extend beyond the source edge. Clamp it to the real
+  // image bounds so a subject touching an edge is not rejected when no pixels
+  // beyond that edge exist to crop away.
+  const safeLeft = Math.max(0, left - safeX);
+  const safeRight = Math.min(sourceWidth, right + safeX);
+  const safeTop = Math.max(0, top - safeY);
+  const safeBottom = Math.min(sourceHeight, bottom + safeY);
+  const safe = safeLeft >= x - 0.5 && safeRight <= x + cropWidth + 0.5 &&
+    safeTop >= y - 0.5 && safeBottom <= y + cropHeight + 0.5;
   return safe
     ? { mode: "crop", reason: "subject-safe-crop", fit, backdrop, crop }
     : { mode: "contain", reason: "subject-near-frame-edge", fit, backdrop, crop: null };
