@@ -12,7 +12,7 @@ export default {
         headers: {
           "Access-Control-Allow-Origin": origin,
           "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-          "Access-Control-Allow-Headers": "Content-Type, X-Target-Width, X-Target-Height, X-File-Name",
+          "Access-Control-Allow-Headers": "Content-Type, X-Target-Width, X-Target-Height, X-File-Name, X-Scene-Prompt",
           "Access-Control-Max-Age": "600",
           "Vary": "Origin"
         }
@@ -24,7 +24,7 @@ export default {
     const length = Number(request.headers.get("Content-Length") || 0);
     if (request.method === "POST" && length > Number(env.MAX_UPLOAD_BYTES || 104857600)) return new Response("Upload too large", { status: 413 });
     const headers = new Headers();
-    for (const key of ["Content-Type", "X-Target-Width", "X-Target-Height", "X-File-Name"]) {
+    for (const key of ["Content-Type", "X-Target-Width", "X-Target-Height", "X-File-Name", "X-Scene-Prompt"]) {
       const value = request.headers.get(key);
       if (value) headers.set(key, value);
     }
