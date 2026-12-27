@@ -1094,10 +1094,10 @@ function setupEvents() {
   elements.framingSelect.addEventListener("change", () => {
     state.framingMode = elements.framingSelect.value;
     const note = $(".framing-note span:last-child");
-    if (note) note.innerHTML = state.framingMode === "smart-fit"
-      ? "<strong>AI Balanced · recommended.</strong> Keeps the entire original frame and every subject in proportion. The surrounding canvas is softly extended where aspect ratios differ."
-      : state.framingMode === "smart-fill"
-        ? "<strong>Fill Screen · crop edges.</strong> Fills every pixel, but can cut off people or objects when the source and destination shapes differ."
+    if (note) note.innerHTML = state.framingMode === "smart-fill"
+      ? "<strong>AI Subject Crop · recommended.</strong> Tracks the person’s visible body and follows them smoothly. It crops only when the person plus safety margins fit; otherwise it preserves the whole frame. No generated or blurred backgrounds."
+      : state.framingMode === "smart-fit"
+        ? "<strong>Fit Full Frame.</strong> Keeps every source pixel in proportion with plain dark space where the aspect ratios differ."
         : "<strong>Proportional · no crop.</strong> Preserves every source pixel with plain empty bars where the aspect ratios differ.";
   });
   elements.convertButton.addEventListener("click", convertVideo);
