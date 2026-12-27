@@ -1,5 +1,5 @@
 import * as mediaModule from "https://esm.sh/mediabunny@1.66.8";
-import { getSmartFillCrop } from "./subject-tracking.js?v=4";
+import { getSmartFillCrop, getCoverRect } from "./subject-tracking.js?v=5";
 
 let activeJob = null;
 let activeConversion = null;
@@ -68,6 +68,19 @@ self.onmessage = async (event) => {
       context.fillRect(0, 0, width, height);
       context.imageSmoothingEnabled = true;
       context.imageSmoothingQuality = "high";
+
+      // Full-bleed source-derived backdrop: fill every pixel without stretching
+      // the foreground or inventing any scene content.
+      const backdrop = getCoverRect(sourceWidth, sourceHeight, width, height);
+      const blur = Math.max(18, Math.round(Math.min(width, height) * 0.025));
+      context.save();
+      context.filter = "blur(" + blur + "px) brightness(0.58) saturate(1.08)";
+      sample.draw(context, 0, 0, sourceWidth, sourceHeight,
+        backdrop.x - blur * 2, backdrop.y - blur * 2,
+        backdrop.width + blur * 4, backdrop.height + blur * 4);
+      context.restore();
+      context.fillStyle = "rgba(0, 0, 0, 0.12)";
+      context.fillRect(0, 0, width, height);
 
       if (framingMode === "smart-fill") {
         const crop = getSmartFillCrop(sourceWidth, sourceHeight, width, height, subjectAt(sample.timestamp));
