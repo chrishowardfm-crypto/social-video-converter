@@ -163,7 +163,7 @@ export function getCoverRect(sourceWidth, sourceHeight, targetWidth, targetHeigh
  * headroom and side-room; the crop is clamped to source edges and accepted only
  * if every detected bound remains visible. No subject or unsafe crop means fit.
  */
-export function getSmartFramePlan(sourceWidth, sourceHeight, targetWidth, targetHeight, subject = null, options = {}) {
+export function getSmartFramePlan(sourceWidth, sourceHeight, targetWidth, targetHeight, subject = null) {
   if (!finitePositive(sourceWidth, sourceHeight, targetWidth, targetHeight)) {
     throw new RangeError("Source and output dimensions must be positive finite numbers.");
   }
@@ -171,13 +171,15 @@ export function getSmartFramePlan(sourceWidth, sourceHeight, targetWidth, target
   const backdrop = getCoverRect(sourceWidth, sourceHeight, targetWidth, targetHeight);
   const ratio = targetWidth / targetHeight;
   const sourceRatio = sourceWidth / sourceHeight;
+  // Landscape 16:9 is a presentation format: preserve every source pixel and
+  // fit it proportionally. The blurred cover layer fills any remaining bars.
+  if (Math.abs(ratio - 16 / 9) < 0.002) {
+    return { mode: "contain", reason: "landscape-16x9-full-frame", fit, backdrop, crop: null };
+  }
   const cropWidth = sourceRatio > ratio ? sourceHeight * ratio : sourceWidth;
   const cropHeight = sourceRatio > ratio ? sourceHeight : sourceWidth / ratio;
   const validSubject = subject && [subject.left, subject.top, subject.right, subject.bottom].every(Number.isFinite);
   const fallbackPlan = (reason, centerX = sourceWidth / 2, centerY = sourceHeight / 2) => {
-    if (options.preserveFullFrame === true) {
-      return { mode: "contain", reason: reason + "-preserved", fit, backdrop, crop: null };
-    }
     const x = clamp(centerX - cropWidth / 2, 0, sourceWidth - cropWidth);
     const y = clamp(centerY - cropHeight / 2, 0, sourceHeight - cropHeight);
     return {
@@ -231,9 +233,9 @@ export function getSmartFramePlan(sourceWidth, sourceHeight, targetWidth, target
  * a destination rectangle, allowing the same code to work with HTMLVideoElement
  * and Mediabunny VideoSample sources.
  */
-export function drawSmartFrame(context, sourceWidth, sourceHeight, targetWidth, targetHeight, subject, draw, options = {}) {
+export function drawSmartFrame(context, sourceWidth, sourceHeight, targetWidth, targetHeight, subject, draw) {
   if (!context || typeof draw !== "function") throw new TypeError("A 2D context and frame drawing callback are required.");
-  const plan = getSmartFramePlan(sourceWidth, sourceHeight, targetWidth, targetHeight, subject, options);
+  const plan = getSmartFramePlan(sourceWidth, sourceHeight, targetWidth, targetHeight, subject);
   context.save();
   try {
     context.clearRect(0, 0, targetWidth, targetHeight);

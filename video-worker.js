@@ -1,5 +1,5 @@
 import * as mediaModule from "https://esm.sh/mediabunny@1.66.8";
-import { drawSmartFrame, interpolateSubject } from "./smart-frame-engine.js?v=2";
+import { drawSmartFrame, interpolateSubject } from "./smart-frame-engine.js?v=3";
 
 let activeJob = null;
 let activeConversion = null;
@@ -16,7 +16,7 @@ self.onmessage = async (event) => {
   }
   if (message.type !== "convert") return;
 
-  const { jobId, file, width, height, subjectTrack, platform, format, writable, preserveFullFrame = false } = message;
+  const { jobId, file, width, height, subjectTrack, platform, format, writable } = message;
   activeJob = jobId;
   let input = null;
   try {
@@ -45,8 +45,7 @@ self.onmessage = async (event) => {
       const sourceWidth = sample.displayWidth;
       const sourceHeight = sample.displayHeight;
       drawSmartFrame(context, sourceWidth, sourceHeight, width, height, interpolateSubject(subjectTrack || [], sample.timestamp),
-        (target, sx, sy, sw, sh, dx, dy, dw, dh) => sample.draw(target, sx, sy, sw, sh, dx, dy, dw, dh),
-        { preserveFullFrame });
+        (target, sx, sy, sw, sh, dx, dy, dw, dh) => sample.draw(target, sx, sy, sw, sh, dx, dy, dw, dh));
       return canvas;
     };
 

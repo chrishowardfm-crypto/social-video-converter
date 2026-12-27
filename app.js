@@ -1,5 +1,5 @@
 import { PLATFORMS, getFormatDimensions } from "./platforms.js";
-import { smoothSubjectTrack, interpolateSubject, drawSmartFrame } from "./smart-frame-engine.js?v=2";
+import { smoothSubjectTrack, interpolateSubject, drawSmartFrame } from "./smart-frame-engine.js?v=3";
 
 
 const MAX_FILE_BYTES = 100 * 1024 * 1024;
@@ -47,7 +47,6 @@ const elements = {
   formatList: $("#format-list"),
   resolutionSelect: $("#resolution-select"),
   codecSelect: $("#codec-select"),
-  preserveFullFrame: $("#preserve-full-frame"),
   convertButton: $("#convert-button"),
   progressSection: $("#progress-section"),
   progressLabel: $("#progress-label"),
@@ -714,7 +713,7 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
   }
 
   return await new Promise((resolve, reject) => {
-    const worker = new Worker("./video-worker.js?v=12", { type: "module" });
+    const worker = new Worker("./video-worker.js?v=13", { type: "module" });
     state.worker = worker;
 
     let settled = false;
@@ -810,8 +809,7 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
       subjectTrack: state.subjectTrack,
       platform: { name: platform.name },
       format: { name: format.name, ratio: format.ratio },
-      writable: state.outputWritable || null,
-      preserveFullFrame: elements.preserveFullFrame.checked
+      writable: state.outputWritable || null
     };
     try {
       if (state.outputWritable) worker.postMessage(message, [state.outputWritable]);

@@ -212,10 +212,3 @@ footer { max-width: 1160px; min-height: 69px; margin: auto; padding: 12px 32px; 
 .ai-prompt-wrap textarea:focus { border-color: #9688f1; box-shadow: 0 0 0 2px rgba(129, 113, 239, .12); }
 .ai-prompt-wrap small { color: #858599; font-size: 9px; font-weight: 400; line-height: 1.45; }
 
-/* Smart-frame fallback preference */
-.preserve-frame-option { display: flex; align-items: flex-start; gap: 9px; margin-top: 12px; padding: 10px 11px; border: 1px solid #e9e7f2; border-radius: 8px; color: #66657a; background: #fff; cursor: pointer; }
-.preserve-frame-option input { flex: 0 0 auto; margin: 2px 0 0; accent-color: var(--purple); }
-.preserve-frame-option span { display: flex; flex-direction: column; gap: 3px; }
-.preserve-frame-option strong { color: #504b74; font-size: 10px; }
-.preserve-frame-option small { color: #858599; font-size: 9px; line-height: 1.45; }
-#result-preview { width: 100%; height: auto; max-width: 100%; max-height: 70vh; object-fit: contain; margin-inline: auto; }

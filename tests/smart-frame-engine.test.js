@@ -9,6 +9,27 @@ import {
 const subject = { left: 0.42, right: 0.58, top: 0.08, bottom: 0.72, x: 0.5, y: 0.4, width: 0.16, height: 0.64, area: 0.1024 };
 const tallSubject = { left: 0.35, right: 0.65, top: 0.02, bottom: 0.98, x: 0.5, y: 0.5, width: 0.3, height: 0.96, area: 0.288 };
 
+test("16:9 output always preserves the complete source frame regardless of subject tracking", () => {
+  for (const subjectBounds of [null, subject, tallSubject]) {
+    const plan = getSmartFramePlan(1080, 1920, 1920, 1080, subjectBounds);
+    assert.equal(plan.mode, "contain");
+    assert.equal(plan.reason, "landscape-16x9-full-frame");
+    assert.equal(plan.crop, null);
+    assert.ok(plan.fit.width <= 1920 && plan.fit.height <= 1080);
+    assert.ok(Math.abs(plan.fit.width / plan.fit.height - 1080 / 1920) < 1e-9);
+  }
+});
+
+test("16:9 output preserves a complete landscape source without zooming or cropping", () => {
+  const plan = getSmartFramePlan(3840, 2160, 1920, 1080, subject);
+  assert.equal(plan.mode, "contain");
+  assert.equal(plan.reason, "landscape-16x9-full-frame");
+  assert.equal(plan.fit.x, 0);
+  assert.equal(plan.fit.y, 0);
+  assert.equal(plan.fit.width, 1920);
+  assert.equal(plan.fit.height, 1080);
+});
+
 test("destination ratio gets a source-bounded crop that keeps the detected subject safe", () => {
   const plan = getSmartFramePlan(1920, 1080, 1080, 1920, subject);
   assert.equal(plan.mode, "crop");
@@ -24,14 +45,6 @@ test("oversized subject uses a subject-biased fill crop by default", () => {
   assert.equal(plan.reason, "subject-exceeds-crop-window-fill");
   assert.ok(plan.crop.y > 0);
   assert.ok(plan.crop.width / plan.crop.height > 1);
-});
-
-test("oversized subject can preserve the complete source when requested", () => {
-  const plan = getSmartFramePlan(1080, 1920, 1920, 1080, tallSubject, { preserveFullFrame: true });
-  assert.equal(plan.mode, "contain");
-  assert.equal(plan.reason, "subject-exceeds-crop-window-preserved");
-  assert.ok(plan.fit.width <= 1920 && plan.fit.height <= 1080);
-  assert.ok(Math.abs(plan.fit.width / plan.fit.height - 1080 / 1920) < 1e-9);
 });
 
 test("smart fallback fills the destination when subject tracking is missing", () => {
@@ -50,13 +63,6 @@ test("smart fallback biases the crop toward an unsafe or oversized subject", () 
   assert.equal(plan.reason, "subject-exceeds-crop-window-fill");
   assert.ok(plan.crop.y > 0);
   assert.ok(plan.crop.x >= 0 && plan.crop.x + plan.crop.width <= 1080);
-});
-
-test("preserve-full-frame option keeps blurred contain fallback when tracking is unavailable", () => {
-  const plan = getSmartFramePlan(1920, 1080, 1080, 1920, null, { preserveFullFrame: true });
-  assert.equal(plan.mode, "contain");
-  assert.equal(plan.reason, "subject-not-confident-preserved");
-  assert.equal(plan.crop, null);
 });
 
 test("invalid subject bounds use the safe fill fallback", () => {
