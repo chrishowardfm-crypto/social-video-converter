@@ -94,7 +94,7 @@ node backend/ai-worker.mjs
 
 The health check is `http://127.0.0.1:8090/health`. Do not expose port 8090 directly without a TLS reverse proxy and firewall. Prefer a private network or authenticated tunnel between Cloudflare and the GPU host.
 
-The worker accepts up to 100 MB by default, runs one GPU job at a time, queues up to four more, rejects excess work, and retains completed result files for two hours by default. These are configurable limits, not a promise of unlimited capacity. The queue and job state are in memory; restarting the process clears queued jobs and status records.
+The worker accepts up to 100 MB by default, runs one GPU job at a time, queues up to four more, rejects excess work, and retains completed result files for two hours by default. These are configurable limits, not a promise of unlimited capacity. The queue and job state are in memory; restarting the process clears queued jobs and status records. Set `COMFYUI_INPUT_DIR` and `COMFYUI_OUTPUT_DIR` to the actual ComfyUI input/output directories (as in the example environment file) so the worker can remove the uploaded source and generated intermediate from ComfyUI after each job. If the worker runs in a separate container, mount those same directories into it. If these paths are not configured or shared, ComfyUI may retain uploaded/intermediate files and you must apply your own cleanup policy. The worker also removes its own temporary job files after failed jobs and expires completed results after the configured TTL.
 
 ## 4. Deploy the Cloudflare proxy
 
