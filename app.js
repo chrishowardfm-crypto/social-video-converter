@@ -1,5 +1,5 @@
 import { PLATFORMS, getFormatDimensions } from "./platforms.js";
-import { selectSubjectCandidate, smoothSubjectTrack, getSmartFillCrop } from "./subject-tracking.js?v=3";
+import { selectSubjectCandidate, smoothSubjectTrack, getSmartFillCrop, getCoverRect } from "./subject-tracking.js?v=5";
 
 const API_BASE = (document.querySelector('meta[name="reframe-api-base"]')?.content || "").trim().replace(/\/+$/, "");
 
@@ -378,6 +378,15 @@ function createCanvasFrame(video, context, width, height, timestamp = video.curr
   context.imageSmoothingQuality = "high";
   context.clearRect(0, 0, width, height);
   context.fillStyle = "#111";
+  context.fillRect(0, 0, width, height);
+  const backdrop = getCoverRect(sourceWidth, sourceHeight, width, height);
+  const blur = Math.max(18, Math.round(Math.min(width, height) * 0.025));
+  context.save();
+  context.filter = "blur(" + blur + "px) brightness(0.58) saturate(1.08)";
+  context.drawImage(video, backdrop.x - blur * 2, backdrop.y - blur * 2,
+    backdrop.width + blur * 4, backdrop.height + blur * 4);
+  context.restore();
+  context.fillStyle = "rgba(0, 0, 0, 0.12)";
   context.fillRect(0, 0, width, height);
   if (state.framingMode === "smart-fill") {
     const crop = getSmartFillCrop(sourceWidth, sourceHeight, width, height, subjectAt(timestamp));
@@ -831,7 +840,7 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
   }
 
   return await new Promise((resolve, reject) => {
-    const worker = new Worker("./video-worker.js?v=7", { type: "module" });
+    const worker = new Worker("./video-worker.js?v=8", { type: "module" });
     state.worker = worker;
 
     let settled = false;
