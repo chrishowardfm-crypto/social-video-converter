@@ -98,14 +98,17 @@ The worker accepts up to 100 MB by default, runs one GPU job at a time, queues u
 
 ## 4. Deploy the Cloudflare proxy
 
-Deploy `cloudflare/ai-proxy.js` as a Cloudflare Worker. Configure these Worker secrets/variables:
+The repository includes `cloudflare/wrangler.toml` and the proxy source. From the repository root, set the exact Pages origin in the config, then deploy:
 
-- `AI_WORKER_URL`: the HTTPS origin of the GPU-hosted Reframe AI worker (no trailing slash).
-- `AI_WORKER_TOKEN`: exactly the same value as `AI_ACCESS_TOKEN` on the GPU host. Store this as a secret, never in the HTML or browser JavaScript.
-- `APP_ORIGIN`: the exact Reframe Pages origin, for example `https://your-site.pages.dev`.
-- Optional `MAX_UPLOAD_BYTES`: default 104857600 (100 MB).
+```sh
+npx wrangler@latest deploy --config cloudflare/wrangler.toml
+npx wrangler@latest secret put AI_WORKER_URL --config cloudflare/wrangler.toml
+npx wrangler@latest secret put AI_WORKER_TOKEN --config cloudflare/wrangler.toml
+```
 
-Restrict the worker route to the AI proxy hostname/path. The proxy only forwards the AI jobs endpoints and adds the secret authorization header. It does not expose ComfyUI's general API.
+When prompted, set `AI_WORKER_URL` to the HTTPS origin of the GPU-hosted Reframe AI worker (no trailing slash), and `AI_WORKER_TOKEN` to exactly the same long random value as `AI_ACCESS_TOKEN` on the GPU host. These are secrets; never put them in HTML or browser JavaScript. The `APP_ORIGIN` and `MAX_UPLOAD_BYTES` variables are in the Wrangler config. Re-deploy after changing non-secret config values.
+
+Expose the GPU worker only through a TLS reverse proxy or Cloudflare Tunnel. Do not expose ComfyUI port 8188. The proxy only forwards the AI job endpoints and adds the secret authorization header; it does not expose ComfyUI's general API. The proxy is publicly callable by site visitors once enabled, so apply Cloudflare rate limiting and add Turnstile or account-based quotas before offering unrestricted public AI access. The worker also caps each source file, serializes GPU jobs and limits submissions per client IP, but those controls are not a replacement for user-level abuse prevention.
 
 ## 5. Enable the AI option in the website
 
