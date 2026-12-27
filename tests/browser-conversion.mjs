@@ -105,13 +105,19 @@ try {
     video.currentTime = 0.15;
     await new Promise(resolve => video.addEventListener("seeked", resolve, { once: true }));
   });
-  const edgePixel = await page.locator("#result-preview").evaluate(video => {
+  const edgePixels = await page.locator("#result-preview").evaluate(video => {
     const canvas = document.createElement("canvas");
     canvas.width = video.videoWidth; canvas.height = video.videoHeight;
     const ctx = canvas.getContext("2d"); ctx.drawImage(video, 0, 0);
-    return Array.from(ctx.getImageData(Math.floor(canvas.width / 2), 8, 1, 1).data);
+    const x = Math.floor(canvas.width / 2);
+    return {
+      top: Array.from(ctx.getImageData(x, 8, 1, 1).data),
+      bottom: Array.from(ctx.getImageData(x, canvas.height - 9, 1, 1).data)
+    };
   });
-  if (edgePixel[2] < 25) throw new Error("Smart framing left an empty top bar instead of filling the canvas: " + JSON.stringify(edgePixel));
+  if (edgePixels.top[2] < 25 || edgePixels.bottom[2] < 25) {
+    throw new Error("Smart framing left an empty black band at the top or bottom: " + JSON.stringify(edgePixels));
+  }
 
   const dimensions = await page.locator("#result-dimensions").textContent();
   if (!dimensions.includes("1080 × 1920")) throw new Error("Unexpected output dimensions: " + dimensions);
