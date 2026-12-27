@@ -43,19 +43,18 @@ self.onmessage = async (event) => {
 
     const subjectAt = (timestamp) => {
       const points = subjectTrack || [];
-      if (!points.length) return { x: 0.5, y: 0.5, width: 0, height: 0 };
+      if (!points.length) return null;
       if (timestamp <= points[0].time) return points[0];
       if (timestamp >= points[points.length - 1].time) return points[points.length - 1];
       let right = points.findIndex((point) => point.time >= timestamp);
       if (right < 1) right = 1;
       const a = points[right - 1], b = points[right];
       const ratio = (timestamp - a.time) / Math.max(0.001, b.time - a.time);
-      return {
-        x: a.x + (b.x - a.x) * ratio,
-        y: a.y + (b.y - a.y) * ratio,
-        width: (a.width || 0) + ((b.width || 0) - (a.width || 0)) * ratio,
-        height: (a.height || 0) + ((b.height || 0) - (a.height || 0)) * ratio
-      };
+      const point = { time: timestamp };
+      for (const key of ["x", "y", "left", "top", "right", "bottom", "width", "height", "area"]) {
+        if (Number.isFinite(a[key]) && Number.isFinite(b[key])) point[key] = a[key] + (b[key] - a[key]) * ratio;
+      }
+      return point;
     };
 
     const processFrame = (sample) => {
