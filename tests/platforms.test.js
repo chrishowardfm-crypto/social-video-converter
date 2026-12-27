@@ -26,3 +26,24 @@ test("Instagram feed landscape preserves its 1080 by 566 publishing target", () 
   assert.deepEqual(getFormatDimensions(format, 1080), { width: 1080, height: 566 });
   assert.deepEqual(getFormatDimensions(format, 720), { width: 720, height: 376 });
 });
+
+
+test("standard 16:9 and 9:16 exports retain full HD dimensions", () => {
+  const find = (platformId, formatId) =>
+    PLATFORMS.find((platform) => platform.id === platformId).formats.find((format) => format.id === formatId);
+
+  for (const [platformId, formatId] of [
+    ["youtube", "standard"], ["facebook", "feed-landscape"], ["facebook", "in-stream"], ["tiktok", "landscape"]
+  ]) {
+    const format = find(platformId, formatId);
+    assert.deepEqual(getFormatDimensions(format, 1080), { width: 1920, height: 1080 }, `${platformId}/${formatId}`);
+  }
+
+  for (const [platformId, formatId] of [
+    ["youtube", "shorts"], ["instagram", "reels"], ["instagram", "stories"],
+    ["tiktok", "standard"], ["snapchat", "spotlight"], ["facebook", "reels"]
+  ]) {
+    const format = find(platformId, formatId);
+    assert.deepEqual(getFormatDimensions(format, 1080), { width: 1080, height: 1920 }, `${platformId}/${formatId}`);
+  }
+});

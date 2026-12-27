@@ -76,8 +76,14 @@ export const PLATFORMS = [
 ];
 
 export function getFormatDimensions(format, resolution) {
-  const scale = resolution / (format.resolutionAxis === "width" ? format.width : Math.min(format.width, format.height));
-  const width = Math.round(format.width * scale);
-  const height = Math.round(format.height * scale);
-  return { width: width % 2 ? width - 1 : width, height: height % 2 ? height - 1 : height };
+  const axis = format.resolutionAxis === "width" ? "width" : "short";
+  const scaleBase = axis === "width" ? format.width : Math.min(format.width, format.height);
+  const scale = resolution / scaleBase;
+  // Derive both dimensions from the same scale and keep encoder dimensions even.
+  // The standard presets therefore stay exactly 1920×1080 and 1080×1920 at 1080.
+  let width = Math.round(format.width * scale);
+  let height = Math.round(format.height * scale);
+  if (width % 2) width += width < format.width * scale ? 1 : -1;
+  if (height % 2) height += height < format.height * scale ? 1 : -1;
+  return { width, height };
 }
