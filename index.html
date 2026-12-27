@@ -9,7 +9,7 @@
     <title>reframe — social video, made simple</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./styles.css?v=3" />
-    <script type="module" src="./app.js?v=14"></script>
+    <script type="module" src="./app.js?v=15"></script>
   </head>
   <body>
     <header class="topbar">
@@ -79,7 +79,7 @@
             <label class="option-field"><span>Output</span><select id="codec-select" aria-label="Output format"></select></label>
             <label class="option-field"><span>Framing</span><select id="framing-select" aria-label="Video framing mode"><option value="smart-fill" selected>AI Subject Crop · protect people</option><option value="smart-fit">Fit Full Frame · no crop</option><option value="proportional">Proportional · no crop</option></select></label>
           </div>
-          <div class="framing-note"><span class="sparkle">✳</span><span><strong>AI Subject Crop · recommended.</strong> Tracks a person’s visible body and follows them smoothly. It fills the screen only when the person fits safely; otherwise it preserves the full frame with plain dark space. No generated or blurred backgrounds.</span></div>
+          <div class="framing-note"><span class="sparkle">✳</span><span><strong>AI Subject Crop · recommended.</strong> Tracks the main person and crops when safe. Otherwise the full frame stays proportionate over a softly blurred copy of the video, so every output is edge-to-edge. No AI-generated content; your video stays on your device.</span></div>
           <button id="convert-button" class="convert-button" type="button" disabled>
             <span>Make my video</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
           </button>
