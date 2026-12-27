@@ -1,6 +1,6 @@
 # Reframe
 
-A no-login, browser-first social video resizer. Select a local video, choose a platform preset and framing mode, then export without uploading the source to a Reframe server.
+A no-login social video resizer. Local conversion and intelligent subject-aware reframing run in your browser by default. If you explicitly choose optional AI Background Fill, the source video is uploaded to the operator's separately configured self-hosted GPU worker.
 
 ## Run locally
 
