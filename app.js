@@ -18,7 +18,7 @@ const state = {
   audioSource: null,
   audioDestination: null,
   apiRequest: null,
-  framingMode: "smart-fit",
+  framingMode: "smart-fill",
   subjectTrack: [],
   analysisWorker: null,
   cancelAnalysisWorker: null,
@@ -476,7 +476,7 @@ async function analyzeMainSubject(jobId) {
     await waitForMessage("ready");
     if (state.cancelled || jobId !== state.jobId) throw new Error("Subject analysis cancelled");
     const previousTime = video.currentTime;
-    const count = Math.min(18, Math.max(2, Math.ceil(duration / 2.5)));
+    const count = Math.min(8, Math.max(2, Math.ceil(duration / 20)));
     const points = [];
     try {
       for (let index = 0; index <= count; index++) {
@@ -520,7 +520,7 @@ async function analyzeMainSubject(jobId) {
           worker.addEventListener("error", onError, { once: true });
           worker.postMessage({ type: "frame", index, timestamp: time, bitmap }, [bitmap]);
         });
-        if (result.point) points.push({ time, x: result.point.x, y: result.point.y });
+        if (result.point) points.push({ time, x: result.point.x, y: result.point.y, width: result.point.width, height: result.point.height });
         elements.progressFill.style.width = `${Math.round(((index + 1) / (count + 1)) * 12)}%`;
       }
     } finally {
@@ -1111,10 +1111,10 @@ function setupEvents() {
     state.framingMode = elements.framingSelect.value;
     const note = $(".framing-note span:last-child");
     if (note) note.innerHTML = state.framingMode === "smart-fill"
-      ? "<strong>Follow the subject.</strong> AI face tracking keeps the main face in frame; edges may be cropped to fill the canvas."
+      ? "<strong>AI Full Frame · recommended.</strong> Fills the entire selected screen and follows the detected face. Some edges of a wide video must be cropped to fit a tall frame."
       : state.framingMode === "smart-fit"
-        ? "<strong>AI Fit · keep subjects natural.</strong> AI checks face size, scales the complete source frame down with breathing room, and uses a soft background to fill unused space."
-        : "<strong>Preserve the full frame.</strong> The video is resized proportionally; nothing is cropped or stretched.";
+        ? "<strong>Full Frame · blurred fill.</strong> Keeps every source pixel visible over a soft background; the original video may appear smaller."
+        : "<strong>Preserve the full frame.</strong> Keeps every source pixel visible with empty bars where the aspect ratios differ.";
   });
   elements.convertButton.addEventListener("click", convertVideo);
   elements.cancelButton.addEventListener("click", cancelConversion);
