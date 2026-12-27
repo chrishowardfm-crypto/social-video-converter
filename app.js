@@ -18,7 +18,7 @@ const state = {
   audioSource: null,
   audioDestination: null,
   apiRequest: null,
-  framingMode: "smart-fill",
+  framingMode: "smart-fit",
   subjectTrack: [],
   analysisWorker: null,
   cancelAnalysisWorker: null,
@@ -383,7 +383,7 @@ function createCanvasFrame(video, context, width, height, timestamp = video.curr
 
   const sourceRatio = sourceWidth / sourceHeight;
   const targetRatio = width / height;
-  if (state.framingMode === "smart-fill" || state.framingMode === "smart-fit") {
+  if (state.framingMode === "smart-fill") {
     const cropWidth = sourceRatio > targetRatio ? sourceHeight * targetRatio : sourceWidth;
     const cropHeight = sourceRatio > targetRatio ? sourceHeight : sourceWidth / targetRatio;
     const focus = subjectAt(timestamp);
@@ -397,14 +397,16 @@ function createCanvasFrame(video, context, width, height, timestamp = video.curr
       const backgroundScale = Math.max(width / sourceWidth, height / sourceHeight);
       const backgroundWidth = sourceWidth * backgroundScale;
       const backgroundHeight = sourceHeight * backgroundScale;
-      context.filter = "blur(24px) brightness(.66)";
+      context.filter = "blur(24px) brightness(.58) saturate(.82)";
       context.drawImage(video, (width - backgroundWidth) / 2, (height - backgroundHeight) / 2, backgroundWidth, backgroundHeight);
       context.filter = "none";
     }
-    const foregroundScale = Math.min(width / sourceWidth, height / sourceHeight);
+    const foregroundScale = Math.min(width / sourceWidth, height / sourceHeight) * 0.97;
     const foregroundWidth = sourceWidth * foregroundScale;
     const foregroundHeight = sourceHeight * foregroundScale;
+    context.filter = "brightness(1.025) contrast(1.015)";
     context.drawImage(video, (width - foregroundWidth) / 2, (height - foregroundHeight) / 2, foregroundWidth, foregroundHeight);
+    context.filter = "none";
   } else {
     const scale = Math.min(width / sourceWidth, height / sourceHeight);
     const drawWidth = sourceWidth * scale;
@@ -975,7 +977,7 @@ async function convertVideo() {
     showError("That output size is too large for this converter. Choose a lower resolution.");
     return;
   }
-  state.framingMode = elements.framingSelect?.value || "smart-fill";
+  state.framingMode = elements.framingSelect?.value || "smart-fit";
   if (API_BASE) return convertWithBackend(platform, format, width, height);
   abortDiskOutput();
   if (state.file.size >= 40 * 1024 * 1024 && typeof window.showSaveFilePicker === "function" && typeof WritableStream === "function") {
@@ -1110,11 +1112,11 @@ function setupEvents() {
   elements.framingSelect.addEventListener("change", () => {
     state.framingMode = elements.framingSelect.value;
     const note = $(".framing-note span:last-child");
-    if (note) note.innerHTML = state.framingMode === "smart-fill"
-      ? "<strong>AI Full Frame · recommended.</strong> Fills the entire selected screen and follows the detected face. Some edges of a wide video must be cropped to fit a tall frame."
-      : state.framingMode === "smart-fit"
-        ? "<strong>Full Frame · blurred fill.</strong> Keeps every source pixel visible over a soft background; the original video may appear smaller."
-        : "<strong>Preserve the full frame.</strong> Keeps every source pixel visible with empty bars where the aspect ratios differ.";
+    if (note) note.innerHTML = state.framingMode === "smart-fit"
+      ? "<strong>AI Balanced · recommended.</strong> Keeps the entire original frame and every subject in proportion. The surrounding canvas is softly extended where aspect ratios differ."
+      : state.framingMode === "smart-fill"
+        ? "<strong>Fill Screen · crop edges.</strong> Fills every pixel, but can cut off people or objects when the source and destination shapes differ."
+        : "<strong>Proportional · no crop.</strong> Preserves every source pixel with plain empty bars where the aspect ratios differ.";
   });
   elements.convertButton.addEventListener("click", convertVideo);
   elements.cancelButton.addEventListener("click", cancelConversion);
