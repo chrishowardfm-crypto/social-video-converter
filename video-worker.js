@@ -1,5 +1,4 @@
 import * as mediaModule from "https://esm.sh/mediabunny@1.66.8";
-import { getAiFitScale } from "./subject-tracking.js";
 
 let activeJob = null;
 let activeConversion = null;
@@ -40,28 +39,17 @@ self.onmessage = async (event) => {
     const canvas = new OffscreenCanvas(width, height);
     const context = canvas.getContext("2d", { alpha: false });
     if (!context) throw new Error("Your browser could not create a video rendering surface.");
-    const backgroundScale = Math.min(1, 480 / Math.max(width, height));
-    const backgroundCanvas = new OffscreenCanvas(
-      Math.max(2, Math.round(width * backgroundScale)),
-      Math.max(2, Math.round(height * backgroundScale))
-    );
-    const backgroundContext = backgroundCanvas.getContext("2d", { alpha: false });
 
     const subjectAt = (timestamp) => {
       const points = subjectTrack || [];
-      if (!points.length) return { x: 0.5, y: 0.5, width: 0, height: 0 };
+      if (!points.length) return { x: 0.5, y: 0.5 };
       if (timestamp <= points[0].time) return points[0];
       if (timestamp >= points[points.length - 1].time) return points[points.length - 1];
       let right = points.findIndex((point) => point.time >= timestamp);
       if (right < 1) right = 1;
       const a = points[right - 1], b = points[right];
       const ratio = (timestamp - a.time) / Math.max(0.001, b.time - a.time);
-      return {
-        x: a.x + (b.x - a.x) * ratio,
-        y: a.y + (b.y - a.y) * ratio,
-        width: (a.width || 0) + ((b.width || 0) - (a.width || 0)) * ratio,
-        height: (a.height || 0) + ((b.height || 0) - (a.height || 0)) * ratio
-      };
+      return { x: a.x + (b.x - a.x) * ratio, y: a.y + (b.y - a.y) * ratio };
     };
 
     const processFrame = (sample) => {
@@ -84,20 +72,10 @@ self.onmessage = async (event) => {
         const sy = Math.max(0, Math.min(sourceHeight - cropHeight, focus.y * sourceHeight - cropHeight / 2));
         sample.draw(context, sx, sy, cropWidth, cropHeight, 0, 0, width, height);
       } else if (framingMode === "smart-fit") {
-        backgroundContext.fillStyle = "#111";
-        backgroundContext.fillRect(0, 0, backgroundCanvas.width, backgroundCanvas.height);
-        backgroundContext.filter = "blur(12px) brightness(.66)";
-        sample.drawWithFit(backgroundContext, { fit: "cover" });
-        backgroundContext.filter = "none";
-        context.drawImage(backgroundCanvas, 0, 0, width, height);
-
-        const focus = subjectAt(sample.timestamp);
-        const containScale = Math.min(width / sourceWidth, height / sourceHeight);
-        const aiScale = getAiFitScale(focus, sourceWidth, sourceHeight, width, height);
-        const drawWidth = sourceWidth * containScale * aiScale;
-        const drawHeight = sourceHeight * containScale * aiScale;
-        sample.draw(context, 0, 0, sourceWidth, sourceHeight,
-          (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
+        context.filter = "blur(24px) brightness(.66)";
+        sample.drawWithFit(context, { fit: "cover" });
+        context.filter = "none";
+        sample.drawWithFit(context, { fit: "contain" });
       } else {
         sample.drawWithFit(context, { fit: "contain" });
       }
@@ -111,11 +89,10 @@ self.onmessage = async (event) => {
       tracks: "primary",
       video: {
         codec: "avc",
-        quality: new media.Quality("high"),
-        latencyMode: "quality",
+        quality: new media.Quality("medium"),
         hardwareAcceleration: "no-preference",
-        contentHint: "motion",
         forceTranscode: true,
+        frameRate: 30,
         process: processFrame,
         processedWidth: width,
         processedHeight: height

@@ -18,7 +18,7 @@ const state = {
   audioSource: null,
   audioDestination: null,
   apiRequest: null,
-  framingMode: "smart-fit",
+  framingMode: "smart-fill",
   subjectTrack: [],
   analysisWorker: null,
   cancelAnalysisWorker: null,
@@ -383,7 +383,7 @@ function createCanvasFrame(video, context, width, height, timestamp = video.curr
 
   const sourceRatio = sourceWidth / sourceHeight;
   const targetRatio = width / height;
-  if (state.framingMode === "smart-fill" || state.framingMode === "smart-fit") {
+  if (state.framingMode === "smart-fill") {
     const cropWidth = sourceRatio > targetRatio ? sourceHeight * targetRatio : sourceWidth;
     const cropHeight = sourceRatio > targetRatio ? sourceHeight : sourceWidth / targetRatio;
     const focus = subjectAt(timestamp);
@@ -438,7 +438,7 @@ async function analyzeMainSubject(jobId) {
   elements.convertButton.disabled = true;
   elements.progressLabel.textContent = "Finding your subject";
   elements.progressSubtext.textContent = "AI face detection is running in a background worker";
-  const worker = new Worker("./analysis-worker.js?v=2", { type: "module" });
+  const worker = new Worker("./analysis-worker.js?v=1", { type: "module" });
   state.analysisWorker = worker;
   let rejectPending = null;
   let settled = false;
@@ -476,7 +476,7 @@ async function analyzeMainSubject(jobId) {
     await waitForMessage("ready");
     if (state.cancelled || jobId !== state.jobId) throw new Error("Subject analysis cancelled");
     const previousTime = video.currentTime;
-    const count = Math.min(18, Math.max(2, Math.ceil(duration / 2.5)));
+    const count = Math.min(36, Math.max(2, Math.ceil(duration / 1.5)));
     const points = [];
     try {
       for (let index = 0; index <= count; index++) {
@@ -846,7 +846,7 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
   }
 
   return await new Promise((resolve, reject) => {
-    const worker = new Worker("./video-worker.js?v=5", { type: "module" });
+    const worker = new Worker("./video-worker.js?v=4", { type: "module" });
     state.worker = worker;
 
     let settled = false;
@@ -1111,9 +1111,9 @@ function setupEvents() {
     state.framingMode = elements.framingSelect.value;
     const note = $(".framing-note span:last-child");
     if (note) note.innerHTML = state.framingMode === "smart-fill"
-      ? "<strong>Follow the subject.</strong> AI face tracking keeps the main face in frame; edges may be cropped to fill the canvas."
+      ? "<strong>Follow the subject.</strong> AI face detection samples the video and smoothly adjusts the crop to keep the main face in frame."
       : state.framingMode === "smart-fit"
-        ? "<strong>AI Fit · keep subjects natural.</strong> AI checks face size, scales the complete source frame down with breathing room, and uses a soft background to fill unused space."
+        ? "<strong>Keep the whole picture.</strong> The complete video stays visible over a softly blurred background."
         : "<strong>Preserve the full frame.</strong> The video is resized proportionally; nothing is cropped or stretched.";
   });
   elements.convertButton.addEventListener("click", convertVideo);

@@ -46,6 +46,8 @@ self.onmessage = async (event) => {
       const box = item.boundingBox;
       return {
         area: box.width * box.height,
+        width: box.width,
+        height: box.height,
         x: Math.max(0.02, Math.min(0.98, (box.originX + box.width / 2) / bitmap.width)),
         y: Math.max(0.02, Math.min(0.98, (box.originY + box.height / 2) / bitmap.height))
       };
