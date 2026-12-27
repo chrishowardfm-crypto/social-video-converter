@@ -1,4 +1,4 @@
-import { selectSubjectCandidate } from "./subject-tracking.js";
+import { selectSubjectCandidate } from "./subject-tracking.js?v=2";
 
 let detector = null;
 let busy = false;
