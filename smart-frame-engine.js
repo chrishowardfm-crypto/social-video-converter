@@ -172,6 +172,14 @@ export function getSmartFramePlan(sourceWidth, sourceHeight, targetWidth, target
   const backdrop = getCoverRect(sourceWidth, sourceHeight, targetWidth, targetHeight);
   const ratio = targetWidth / targetHeight;
   const sourceRatio = sourceWidth / sourceHeight;
+
+  // Wide 16:9 exports are a presentation format, not a subject-zoom format.
+  // Preserve the complete source frame and scale it proportionally into the
+  // output. The existing contain renderer supplies a soft full-bleed backdrop
+  // for any aspect-ratio difference. Other output ratios retain smart cropping.
+  if (Math.abs(ratio - 16 / 9) < 0.002) {
+    return { mode: "contain", reason: "wide-16x9-fit-source", fit, backdrop, crop: null };
+  }
   const cropWidth = sourceRatio > ratio ? sourceHeight * ratio : sourceWidth;
   const cropHeight = sourceRatio > ratio ? sourceHeight : sourceWidth / ratio;
   const validSubject = subject && [subject.left, subject.top, subject.right, subject.bottom].every(Number.isFinite);
