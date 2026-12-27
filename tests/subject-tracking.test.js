@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { selectSubjectCandidate, smoothSubjectTrack, poseToSubjectCandidate, faceToSubjectCandidate, getSmartFillCrop, getContainRect } from "../subject-tracking.js";
+import { selectSubjectCandidate, smoothSubjectTrack, poseToSubjectCandidate, faceToSubjectCandidate, getSmartFillCrop, getContainRect, getCoverRect } from "../subject-tracking.js";
 
 test("subject selection prefers continuity over a larger distant person", () => {
   const nearby={x:.53,y:.48,area:.025}, distant={x:.92,y:.5,area:.09};
@@ -55,4 +55,11 @@ test("smart crop fills portrait output for a full-body subject when the detected
   assert.equal(crop.mode,"crop");
   assert.ok(crop.x>=0&&crop.x+crop.width<=1920);
   assert.ok(crop.y>=0&&crop.y+crop.height<=1080);
+});
+
+test("cover geometry fills the entire output canvas without changing source proportions",()=>{
+  const rect=getCoverRect(1920,1080,1080,1920);
+  assert.ok(rect.width>=1080&&rect.height>=1920);
+  assert.ok(Math.abs(rect.width/rect.height-16/9)<1e-9);
+  assert.ok(rect.x<=0&&rect.y<=0);
 });
