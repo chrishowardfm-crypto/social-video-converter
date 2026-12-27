@@ -1,8 +1,7 @@
 import { PLATFORMS, getFormatDimensions } from "./platforms.js";
-import { selectSubjectCandidate, smoothSubjectTrack, getSmartFillCrop, getCoverRect } from "./subject-tracking.js?v=5";
+import { selectSubjectCandidate, smoothSubjectTrack } from "./subject-tracking.js?v=5";
+import { drawAutoFrame } from "./auto-framing.js?v=1";
 
-const API_BASE = (document.querySelector('meta[name="reframe-api-base"]')?.content || "").trim().replace(/\/+$/, "");
-const AI_BASE = (document.querySelector('meta[name="reframe-ai-base"]')?.content || "").trim().replace(/\/+$/, "");
 
 const MAX_FILE_BYTES = 100 * 1024 * 1024;
 const ALLOWED_EXTENSIONS = /\.(mp4|mov|webm|m4v|mkv|ogv|ogg)(?:$|[?#])/i;
@@ -19,8 +18,6 @@ const state = {
   audioSource: null,
   audioDestination: null,
   apiRequest: null,
-  aiJobId: null,
-  framingMode: "smart-fill",
   subjectTrack: [],
   analysisWorker: null,
   cancelAnalysisWorker: null,
@@ -51,9 +48,6 @@ const elements = {
   formatList: $("#format-list"),
   resolutionSelect: $("#resolution-select"),
   codecSelect: $("#codec-select"),
-  framingSelect: $("#framing-select"),
-  aiPromptWrap: $("#ai-prompt-wrap"),
-  aiPrompt: $("#ai-prompt"),
   convertButton: $("#convert-button"),
   progressSection: $("#progress-section"),
   progressLabel: $("#progress-label"),
@@ -377,36 +371,8 @@ function extensionForMime(mime) {
 function createCanvasFrame(video, context, width, height, timestamp = video.currentTime) {
   const sourceWidth = video.videoWidth, sourceHeight = video.videoHeight;
   if (!sourceWidth || !sourceHeight) throw new Error("The source video has no readable frame dimensions.");
-  context.save();
-  context.imageSmoothingEnabled = true;
-  context.imageSmoothingQuality = "high";
-  context.clearRect(0, 0, width, height);
-  context.fillStyle = "#111";
-  context.fillRect(0, 0, width, height);
-  const backdrop = getCoverRect(sourceWidth, sourceHeight, width, height);
-  const blur = Math.max(18, Math.round(Math.min(width, height) * 0.025));
-  context.save();
-  context.filter = "blur(" + blur + "px) brightness(0.58) saturate(1.08)";
-  context.drawImage(video, backdrop.x - blur * 2, backdrop.y - blur * 2,
-    backdrop.width + blur * 4, backdrop.height + blur * 4);
-  context.restore();
-  context.fillStyle = "rgba(0, 0, 0, 0.12)";
-  context.fillRect(0, 0, width, height);
-  if (state.framingMode === "smart-fill") {
-    const crop = getSmartFillCrop(sourceWidth, sourceHeight, width, height, subjectAt(timestamp));
-    if (crop.mode === "crop") {
-      context.drawImage(video, crop.x, crop.y, crop.width, crop.height, 0, 0, width, height);
-    } else {
-      const scale = Math.min(width / sourceWidth, height / sourceHeight);
-      const drawWidth = sourceWidth * scale, drawHeight = sourceHeight * scale;
-      context.drawImage(video, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
-    }
-  } else {
-    const scale = Math.min(width / sourceWidth, height / sourceHeight);
-    const drawWidth = sourceWidth * scale, drawHeight = sourceHeight * scale;
-    context.drawImage(video, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
-  }
-  context.restore();
+  drawAutoFrame(context, sourceWidth, sourceHeight, width, height, subjectAt(timestamp),
+    (target, sx, sy, sw, sh, dx, dy, dw, dh) => target.drawImage(video, sx, sy, sw, sh, dx, dy, dw, dh));
 }
 function makeCanvasFrame(video, context, width, height) {
   createCanvasFrame(video, context, width, height, video.currentTime);
@@ -747,176 +713,6 @@ function resetProcessingUI() {
   state.rafId = null;
 }
 
-async function convertWithAI(platform, format, width, height, jobId) {
-  state.cancelled = false;
-  elements.convertButton.disabled = true;
-  elements.formatSection.classList.add("hidden");
-  elements.resultSection.classList.add("hidden");
-  elements.progressSection.classList.remove("hidden");
-  elements.progressLabel.textContent = "Uploading video for AI background fill";
-  elements.progressSubtext.textContent = "Your video is sent only because you selected AI Background Fill.";
-  elements.progressFill.style.width = "0%";
-  elements.progressTime.textContent = "Preparing…";
-
-  try {
-    const xhr = new XMLHttpRequest();
-    state.apiRequest = xhr;
-    const upload = await new Promise((resolve, reject) => {
-      xhr.open("POST", AI_BASE + "/api/ai-jobs");
-      xhr.timeout = 10 * 60 * 1000;
-      xhr.setRequestHeader("X-Target-Width", String(width));
-      xhr.setRequestHeader("X-Target-Height", String(height));
-      xhr.setRequestHeader("X-File-Name", (state.file.name || "source.mp4").replace(/[^a-zA-Z0-9._-]/g, "_"));
-      xhr.setRequestHeader("X-Scene-Prompt", (elements.aiPrompt?.value || "").trim().slice(0, 2000));
-      xhr.upload.onprogress = (event) => {
-        if (!event.lengthComputable) return;
-        const percent = Math.min(18, Math.round(event.loaded / event.total * 18));
-        elements.progressFill.style.width = percent + "%";
-        elements.progressTime.textContent = Math.round(event.loaded / event.total * 100) + "% uploaded";
-      };
-      xhr.onload = () => {
-        state.apiRequest = null;
-        if (xhr.status < 200 || xhr.status >= 300) {
-          try { reject(new Error(JSON.parse(xhr.responseText).error || "AI upload failed.")); }
-          catch { reject(new Error(xhr.responseText || "AI upload failed.")); }
-          return;
-        }
-        try { resolve(JSON.parse(xhr.responseText)); }
-        catch { reject(new Error("The AI worker returned an invalid job response.")); }
-      };
-      xhr.onerror = () => { state.apiRequest = null; reject(new Error("Could not reach the AI worker. Check the Cloudflare proxy and GPU service.")); };
-      xhr.ontimeout = () => { state.apiRequest = null; reject(new Error("The video upload timed out. Try a smaller source video.")); };
-      xhr.onabort = () => { state.apiRequest = null; reject(new Error("AI generation cancelled.")); };
-      xhr.send(state.file);
-    });
-    if (state.cancelled || jobId !== state.jobId) return;
-    if (!upload.id) throw new Error(upload.error || "The AI worker did not create a job.");
-    state.aiJobId = upload.id;
-    elements.progressLabel.textContent = "Generating the missing background";
-    elements.progressSubtext.textContent = "The self-hosted GPU worker is extending the scene. This can take several minutes.";
-    let status = upload;
-    while (!state.cancelled && jobId === state.jobId) {
-      await new Promise(resolve => setTimeout(resolve, 2500));
-      const response = await fetch(AI_BASE + "/api/ai-jobs/" + encodeURIComponent(upload.id), { cache: "no-store" });
-      if (!response.ok) throw new Error("Could not check AI job status (HTTP " + response.status + ").");
-      status = await response.json();
-      elements.progressFill.style.width = Math.max(18, Math.min(94, Number(status.progress) || 18)) + "%";
-      elements.progressTime.textContent = status.status === "queued" ? "Waiting for GPU…" : (Number(status.progress) || 0) + "%";
-      elements.progressSubtext.textContent = status.message || "AI video generation is running.";
-      if (status.status === "failed") throw new Error(status.error || "AI outpainting failed.");
-      if (status.status === "cancelled") throw new Error("AI generation was cancelled.");
-      if (status.status === "completed") break;
-    }
-    if (state.cancelled || jobId !== state.jobId) return;
-    const resultResponse = await fetch(AI_BASE + "/api/ai-jobs/" + encodeURIComponent(upload.id) + "/result", { cache: "no-store" });
-    if (!resultResponse.ok) throw new Error("The AI job finished, but its MP4 could not be downloaded.");
-    const blob = await resultResponse.blob();
-    if (!blob.size) throw new Error("The AI worker returned an empty video.");
-    clearOutput();
-    state.outputUrl = URL.createObjectURL(blob);
-    elements.resultPreview.src = state.outputUrl;
-    elements.resultSize.textContent = formatBytes(blob.size);
-    elements.resultDimensions.textContent = width + " × " + height + " · " + format.ratio;
-    elements.resultFormat.textContent = "MP4 · H.264";
-    elements.resultSummary.textContent = platform.name + " · AI Background Fill";
-    elements.downloadButton.href = state.outputUrl;
-    elements.downloadButton.download = safeFilename(state.file.name) + "-" + platform.id + "-ai-outpaint.mp4";
-    elements.progressFill.style.width = "100%";
-    elements.progressSection.classList.add("hidden");
-    elements.resultSection.classList.remove("hidden");
-  } catch (error) {
-    if (!state.cancelled && jobId === state.jobId) showError(error.message || "AI background fill could not complete.");
-  } finally {
-    state.apiRequest = null;
-    if (jobId === state.jobId) {
-      state.aiJobId = null;
-      resetProcessingUI();
-    }
-  }
-}
-
-async function convertWithBackend(platform, format, width, height) {
-  state.cancelled = false;
-  elements.convertButton.disabled = true;
-  elements.formatSection.classList.add("hidden");
-  elements.resultSection.classList.add("hidden");
-  elements.progressSection.classList.remove("hidden");
-  elements.progressLabel.textContent = "Uploading your video";
-  elements.progressSubtext.textContent = "Sending the source to the fast FFmpeg converter";
-  elements.progressFill.style.width = "0%";
-  elements.progressTime.textContent = "Preparing…";
-
-  const xhr = new XMLHttpRequest();
-  state.apiRequest = xhr;
-  xhr.open("POST", API_BASE + "/api/convert?width=" + width + "&height=" + height + "&fps=30");
-  xhr.responseType = "blob";
-  xhr.timeout = 15 * 60 * 1000;
-  xhr.setRequestHeader("Content-Type", state.file.type || "application/octet-stream");
-  xhr.setRequestHeader("X-File-Name", (state.file.name || "source.mp4").replace(/[^a-zA-Z0-9._-]/g, "_"));
-  xhr.upload.onprogress = (event) => {
-    if (!event.lengthComputable) return;
-    const percent = Math.min(35, Math.round((event.loaded / event.total) * 35));
-    elements.progressFill.style.width = percent + "%";
-    elements.progressTime.textContent = Math.round((event.loaded / event.total) * 100) + "% uploaded";
-    if (event.loaded >= event.total) {
-      elements.progressLabel.textContent = "Converting at high speed";
-      elements.progressSubtext.textContent = "Native FFmpeg encoding is running on the conversion server";
-    }
-  };
-  xhr.onprogress = () => {
-    if (xhr.readyState === XMLHttpRequest.LOADING) {
-      elements.progressLabel.textContent = "Finishing your MP4";
-      elements.progressSubtext.textContent = "Receiving the converted video";
-      elements.progressFill.style.width = "85%";
-    }
-  };
-  xhr.onload = async () => {
-    state.apiRequest = null;
-    if (state.cancelled) return resetProcessingUI();
-    if (xhr.status < 200 || xhr.status >= 300) {
-      let message = "The server could not convert this video.";
-      try { message = (await xhr.response.text()).slice(0, 1000); const parsed = JSON.parse(message); message = parsed.error || message; } catch {}
-      showError(message);
-      resetProcessingUI();
-      return;
-    }
-    const blob = new Blob([xhr.response], { type: xhr.response.type || "video/mp4" });
-    if (!blob.size) {
-      showError("The conversion server returned an empty video.");
-      resetProcessingUI();
-      return;
-    }
-    clearOutput();
-    state.outputUrl = URL.createObjectURL(blob);
-    elements.resultPreview.src = state.outputUrl;
-    elements.resultSize.textContent = formatBytes(blob.size);
-    elements.resultDimensions.textContent = width + " × " + height + " · " + format.ratio;
-    elements.resultFormat.textContent = "MP4 · H.264";
-    elements.resultSummary.textContent = platform.name + " · " + format.name;
-    elements.downloadButton.href = state.outputUrl;
-    elements.downloadButton.download = safeFilename(state.file.name) + "-" + platform.id + "-" + format.id + ".mp4";
-    elements.progressFill.style.width = "100%";
-    elements.progressSection.classList.add("hidden");
-    elements.resultSection.classList.remove("hidden");
-    resetProcessingUI();
-  };
-  xhr.onerror = () => {
-    state.apiRequest = null;
-    if (!state.cancelled) showError("Could not reach the conversion server. Check the service URL and its availability, or clear the API URL setting to use browser-only conversion.");
-    resetProcessingUI();
-  };
-  xhr.ontimeout = () => {
-    state.apiRequest = null;
-    if (!state.cancelled) showError("The server conversion timed out. Try a shorter video or lower resolution.");
-    resetProcessingUI();
-  };
-  xhr.onabort = () => {
-    state.apiRequest = null;
-    resetProcessingUI();
-  };
-  xhr.send(state.file);
-}
-
 async function convertWithMediabunny(platform, format, width, height, jobId) {
   elements.convertButton.disabled = true;
   elements.formatSection.classList.add("hidden");
@@ -928,11 +724,11 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
   elements.progressTime.textContent = "Preparing…";
 
   if (!("VideoEncoder" in window) || !("VideoDecoder" in window) || !("OffscreenCanvas" in window)) {
-    throw new Error("This browser lacks the required WebCodecs or OffscreenCanvas support. Try the latest Chrome or Edge.");
+    throw new Error("This browser does not provide the video decoding, H.264 encoding, and offscreen canvas features required for local MP4 export. Update your browser or use a current supported Chrome, Edge, Safari, or Firefox release.");
   }
 
   return await new Promise((resolve, reject) => {
-    const worker = new Worker("./video-worker.js?v=9", { type: "module" });
+    const worker = new Worker("./video-worker.js?v=10", { type: "module" });
     state.worker = worker;
 
     let settled = false;
@@ -1024,7 +820,6 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
       file: state.file,
       width,
       height,
-      framingMode: state.framingMode,
       subjectTrack: state.subjectTrack,
       platform: { name: platform.name },
       format: { name: format.name, ratio: format.ratio },
@@ -1061,15 +856,6 @@ async function convertVideo() {
     showError("That output size is too large for this converter. Choose a lower resolution.");
     return;
   }
-  state.framingMode = elements.framingSelect?.value || "smart-fit";
-  if (state.framingMode === "ai-outpaint") {
-    if (!AI_BASE) {
-      showError("AI Background Fill is not configured yet. Deploy the self-hosted GPU worker and set the reframe-ai-base URL first.");
-      return;
-    }
-    return convertWithAI(platform, format, width, height, jobId);
-  }
-  if (API_BASE) return convertWithBackend(platform, format, width, height);
   abortDiskOutput();
   if (state.file.size >= 40 * 1024 * 1024 && typeof window.showSaveFilePicker === "function" && typeof WritableStream === "function") {
     try {
@@ -1092,13 +878,9 @@ async function convertVideo() {
       return;
     }
   }
-  if (state.framingMode === "smart-fill" || state.framingMode === "cpu-scene-extend") {
-    try { state.subjectTrack = await analyzeMainSubject(jobId); }
-    catch { state.subjectTrack = []; }
-    if (state.cancelled || jobId !== state.jobId) return;
-  } else {
-    state.subjectTrack = [];
-  }
+  try { state.subjectTrack = await analyzeMainSubject(jobId); }
+  catch { state.subjectTrack = []; }
+  if (state.cancelled || jobId !== state.jobId) return;
 
   try {
     await convertWithMediabunny(platform, format, width, height, jobId);
@@ -1124,10 +906,6 @@ function cancelConversion() {
   state.worker = null;
   if (state.apiRequest) state.apiRequest.abort();
   state.apiRequest = null;
-  if (state.aiJobId && AI_BASE) {
-    fetch(AI_BASE + "/api/ai-jobs/" + encodeURIComponent(state.aiJobId), { method: "DELETE" }).catch(() => {});
-    state.aiJobId = null;
-  }
   if (state.rafId) cancelAnimationFrame(state.rafId);
   if (state.recorder?.state === "recording") state.recorder.stop();
   cleanupSource();
@@ -1154,11 +932,6 @@ function resetAll() {
 }
 
 function setupEvents() {
-  const aiOption = elements.framingSelect.querySelector('[value="ai-outpaint"]');
-  if (aiOption) {
-    aiOption.disabled = !AI_BASE;
-    aiOption.textContent = AI_BASE ? "AI Background Fill · self-hosted GPU" : "AI Background Fill · GPU setup required";
-  }
   elements.browseButton.addEventListener("click", (event) => {
     event.stopPropagation();
     elements.fileInput.click();
@@ -1209,21 +982,6 @@ function setupEvents() {
   elements.codecSelect.addEventListener("change", () => {
     elements.convertButton.disabled = !state.file || !state.platform;
   });
-  elements.aiPromptWrap?.classList.toggle("hidden", elements.framingSelect.value !== "ai-outpaint");
-  elements.framingSelect.addEventListener("change", () => {
-    state.framingMode = elements.framingSelect.value;
-    elements.aiPromptWrap?.classList.toggle("hidden", state.framingMode !== "ai-outpaint");
-    const note = $(".framing-note span:last-child");
-    if (note) note.innerHTML = state.framingMode === "ai-outpaint"
-      ? "<strong>AI Background Fill · optional GPU processing.</strong> Sends this video to the configured self-hosted AI worker to generate the missing scene around the original footage. Processing may take several minutes and depends on available GPU capacity."
-      : state.framingMode === "smart-fill"
-      ? "<strong>AI Subject Crop · recommended.</strong> Tracks the person’s visible body and follows them smoothly. It crops only when the person plus safety margins fit; otherwise it preserves the whole frame. No generated or blurred backgrounds."
-      : state.framingMode === "cpu-scene-extend"
-        ? "<strong>CPU Scene Extend · no GPU.</strong> Tracks the subject and, when a safe crop is not possible, extends the nearest scene edges with mirrored edge detail. Everything runs locally in your browser; it does not invent unseen objects or upload your video."
-        : state.framingMode === "smart-fit"
-          ? "<strong>Fit Full Frame.</strong> Keeps every source pixel in proportion with plain dark space where the aspect ratios differ."
-          : "<strong>Proportional · no crop.</strong> Preserves every source pixel with plain empty bars where the aspect ratios differ.";
-  });
   elements.convertButton.addEventListener("click", convertVideo);
   elements.cancelButton.addEventListener("click", cancelConversion);
   $("#remove-source").addEventListener("click", resetAll);
@@ -1236,19 +994,3 @@ function setupEvents() {
 renderPlatforms();
 setCodecOptions();
 setupEvents();
-if (API_BASE) {
-  const note = $(".topbar-note");
-  if (note) note.textContent = "Fast server conversion enabled";
-  const intro = $(".intro > p");
-  if (intro) intro.textContent = "Resize your video for social platforms. Files are sent to the configured FFmpeg service for faster conversion.";
-  const footnote = $(".button-footnote");
-  if (footnote) footnote.textContent = "Your video is temporarily processed by the configured conversion server.";
-  const trustNote = $(".trust-row span:last-child");
-  if (trustNote) trustNote.lastChild.textContent = " Server processing";
-  const privacyCopy = $("#privacy-dialog");
-  if (privacyCopy) {
-    const paragraphs = privacyCopy.querySelectorAll("p");
-    if (paragraphs[0]) paragraphs[0].textContent = "When the fast conversion service is configured, your video is sent over HTTPS to that service for processing. Temporary server files are deleted after the request finishes.";
-    if (paragraphs[1]) paragraphs[1].textContent = "The service uses native FFmpeg encoding for faster exports. Conversion speed depends on the server CPU, video length, resolution and current load.";
-  }
-}
