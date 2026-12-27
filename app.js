@@ -28,6 +28,7 @@ const state = {
   worker: null,
   cancelWorker: null,
   jobId: 0,
+  aiAbortController: null,
 };
 
 const $ = (selector) => document.querySelector(selector);
@@ -50,6 +51,8 @@ const elements = {
   resolutionSelect: $("#resolution-select"),
   codecSelect: $("#codec-select"),
   framingSelect: $("#framing-select"),
+  aiExpansion: $("#ai-expansion"),
+  aiExpansionLimit: $("#ai-expansion-limit"),
   convertButton: $("#convert-button"),
   progressSection: $("#progress-section"),
   progressLabel: $("#progress-label"),
@@ -179,6 +182,8 @@ async function loadFile(file) {
   resetProcessingUI();
   if (loadJobId !== state.jobId) return;
   if (state.apiRequest) state.apiRequest.abort();
+  if (state.aiAbortController) state.aiAbortController.abort();
+  state.aiAbortController = null;
   state.subjectTrack = [];
   if (state.recorder) {
     state.cancelled = true;
@@ -206,6 +211,7 @@ async function loadFile(file) {
     const seconds = formatTime(video.duration);
     elements.sourceMeta.textContent = `${video.videoWidth} × ${video.videoHeight} · ${seconds} · ${formatBytes(file.size)}`;
     if (state.platform) renderFormats();
+    updateAiExpansionAvailability();
     setCodecOptions();
   };
   elements.sourcePreview.onerror = () => showError("Your browser can’t decode this video. Try an H.264 MP4 or WebM file in a current desktop browser.");
@@ -957,6 +963,101 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
   });
 }
 
+function updateAiExpansionAvailability() {
+  if (!elements.aiExpansion || !elements.aiExpansionLimit) return;
+  const duration = elements.sourcePreview.duration;
+  const supported = Number.isFinite(duration) && duration > 0 && duration <= 10.01;
+  elements.aiExpansion.disabled = !supported;
+  if (!supported) {
+    elements.aiExpansion.checked = false;
+    elements.aiExpansionLimit.textContent = Number.isFinite(duration) && duration > 10.01
+      ? "This first version supports clips up to 10 seconds. Longer videos remain available with free local conversion."
+      : "Select a video of 10 seconds or less to enable AI expansion.";
+  } else {
+    const estimate = (Math.ceil(duration) * 0.12).toFixed(2);
+    elements.aiExpansionLimit.textContent = "Up to 10 seconds · 720p estimate: $" + estimate + " USD for this clip ($0.12 per started second).";
+  }
+}
+
+async function convertWithAiExpansion(platform, format, width, height, jobId) {
+  const duration = elements.sourcePreview.duration;
+  if (!Number.isFinite(duration) || duration > 10.01) throw new Error("Luma Ray 3.2 Reframe currently accepts clips of 10 seconds or less. Use free local conversion for longer videos.");
+  const estimate = (Math.ceil(duration) * 0.12).toFixed(2);
+  const confirmed = window.confirm(
+    "AI Background Expansion will upload your video to fal.ai and process it with Luma Ray 3.2.\n\n" +
+    "Estimated provider charge: $" + estimate + " USD at 720p. The actual charge is determined by fal.ai.\n\n" +
+    "Your source is not sent anywhere unless you confirm. Continue?"
+  );
+  if (!confirmed) return;
+  const controller = new AbortController();
+  state.aiAbortController = controller;
+  const request = async (url, options = {}) => {
+    const response = await fetch(url, { ...options, signal: controller.signal, cache: "no-store" });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "AI processing request failed.");
+    return data;
+  };
+  elements.convertButton.disabled = true;
+  elements.formatSection.classList.add("hidden");
+  elements.resultSection.classList.add("hidden");
+  elements.progressSection.classList.remove("hidden");
+  elements.progressLabel.textContent = "Uploading your video securely";
+  elements.progressSubtext.textContent = "AI mode is active. Your video is being sent to fal.ai only because you opted in.";
+  elements.progressFill.style.width = "8%";
+  elements.progressTime.textContent = "Uploading…";
+  try {
+    const form = new FormData();
+    form.append("file", state.file, state.file.name);
+    const uploaded = await request("/api/ai-reframe/upload", { method: "POST", body: form });
+    if (state.cancelled || jobId !== state.jobId) throw new Error("AI expansion cancelled.");
+    elements.progressLabel.textContent = "Submitting AI reframe";
+    elements.progressSubtext.textContent = "Luma is extending the newly exposed scene while preserving the original footage.";
+    elements.progressFill.style.width = "20%";
+    const submitted = await request("/api/ai-reframe/submit", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ video_url: uploaded.video_url, aspect_ratio: format.ratio, resolution: "720p" })
+    });
+    let result = null;
+    for (let attempt = 0; attempt < 300; attempt++) {
+      if (state.cancelled || jobId !== state.jobId) throw new Error("AI expansion cancelled.");
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(resolve, 2000);
+        controller.signal.addEventListener("abort", () => { clearTimeout(timer); reject(new Error("AI expansion cancelled.")); }, { once: true });
+      });
+      result = await request("/api/ai-reframe/status?status_url=" + encodeURIComponent(submitted.status_url) + "&response_url=" + encodeURIComponent(submitted.response_url));
+      if (result.status === "COMPLETED") break;
+      const progress = Math.min(92, 22 + Math.round((attempt / 300) * 68));
+      elements.progressFill.style.width = progress + "%";
+      elements.progressLabel.textContent = result.status === "IN_PROGRESS" ? "Expanding your video with AI" : "Waiting for AI processing";
+      elements.progressSubtext.textContent = result.queue_position ? "Queue position: " + result.queue_position : "Generating realistic surroundings at 720p.";
+      elements.progressTime.textContent = result.status === "IN_PROGRESS" ? "Processing" : "Queued";
+    }
+    if (!result || result.status !== "COMPLETED" || !result.video?.url) throw new Error("AI processing is taking longer than expected. Check again later or use local conversion.");
+    elements.progressLabel.textContent = "Preparing your download";
+    elements.progressSubtext.textContent = "Retrieving the completed AI video.";
+    const output = await fetch(result.video.url, { signal: controller.signal });
+    if (!output.ok) throw new Error("The AI video was generated but could not be downloaded from the provider.");
+    const blob = await output.blob();
+    if (!blob.size) throw new Error("The AI provider returned an empty video.");
+    clearOutput();
+    state.outputUrl = URL.createObjectURL(blob);
+    elements.resultPreview.src = state.outputUrl;
+    elements.resultSize.textContent = formatBytes(blob.size);
+    elements.resultDimensions.textContent = format.ratio + " · AI 720p";
+    elements.resultFormat.textContent = "MP4 · AI Reframe";
+    elements.resultSummary.textContent = platform.name + " · " + format.name + " · Luma Ray 3.2";
+    elements.downloadButton.href = state.outputUrl;
+    elements.downloadButton.download = safeFilename(state.file.name) + "-" + platform.id + "-" + format.id + "-ai.mp4";
+    elements.progressFill.style.width = "100%";
+    elements.progressSection.classList.add("hidden");
+    elements.resultSection.classList.remove("hidden");
+  } finally {
+    if (state.aiAbortController === controller) state.aiAbortController = null;
+    resetProcessingUI();
+  }
+}
+
 async function convertVideo() {
   clearError();
   const jobId = ++state.jobId;
@@ -978,6 +1079,11 @@ async function convertVideo() {
     return;
   }
   state.framingMode = elements.framingSelect?.value || "smart-fit";
+  if (elements.aiExpansion?.checked) {
+    try { await convertWithAiExpansion(platform, format, width, height, jobId); }
+    catch (error) { if (!state.cancelled && jobId === state.jobId) showError(error.message || "AI background expansion failed."); }
+    return;
+  }
   if (API_BASE) return convertWithBackend(platform, format, width, height);
   abortDiskOutput();
   if (state.file.size >= 40 * 1024 * 1024 && typeof window.showSaveFilePicker === "function" && typeof WritableStream === "function") {
@@ -1118,6 +1224,7 @@ function setupEvents() {
         ? "<strong>Fill Screen · crop edges.</strong> Fills every pixel, but can cut off people or objects when the source and destination shapes differ."
         : "<strong>Proportional · no crop.</strong> Preserves every source pixel with plain empty bars where the aspect ratios differ.";
   });
+  elements.aiExpansion?.addEventListener("change", () => updateAiExpansionAvailability());
   elements.convertButton.addEventListener("click", convertVideo);
   elements.cancelButton.addEventListener("click", cancelConversion);
   $("#remove-source").addEventListener("click", resetAll);
