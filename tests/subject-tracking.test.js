@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { selectSubjectCandidate, smoothSubjectTrack, getAiFitScale, getSmartFillCrop } from "../subject-tracking.js";
+import { selectSubjectCandidate, smoothSubjectTrack, getAiFitScale, getSmartFillCrop, getContainRect } from "../subject-tracking.js";
 
 test("initial subject selection prefers the largest detected face", () => {
   const small = { x: 0.2, y: 0.5, area: 0.01 };
@@ -56,4 +56,29 @@ test("AI full-frame crop stays inside source bounds when subject is at an edge",
   assert.ok(crop.x >= 0 && crop.y >= 0);
   assert.ok(crop.x + crop.width <= 1280 + 1e-6);
   assert.ok(crop.y + crop.height <= 674 + 1e-6);
+});
+
+
+test("balanced framing preserves the entire landscape frame inside portrait output", () => {
+  const rect = getContainRect(1920, 1080, 1080, 1920, 0.015);
+  assert.ok(rect.width <= 1080 && rect.height <= 1920);
+  assert.ok(Math.abs(rect.width / rect.height - 16 / 9) < 1e-9);
+  assert.ok(rect.x >= 0 && rect.y > 0);
+  assert.ok(Math.abs(rect.width - 1080 * 0.97) < 1e-6);
+});
+
+test("balanced framing preserves the entire portrait frame inside landscape output", () => {
+  const rect = getContainRect(1080, 1920, 1920, 1080, 0.015);
+  assert.ok(rect.width <= 1920 && rect.height <= 1080);
+  assert.ok(Math.abs(rect.width / rect.height - 9 / 16) < 1e-9);
+  assert.ok(rect.x > 0 && rect.y >= 0);
+  assert.ok(Math.abs(rect.height - 1080 * 0.97) < 1e-6);
+});
+
+test("balanced framing never crops or distorts when source and target ratios match", () => {
+  const rect = getContainRect(1920, 1080, 1280, 720, 0);
+  assert.equal(rect.x, 0);
+  assert.equal(rect.y, 0);
+  assert.equal(rect.width, 1280);
+  assert.equal(rect.height, 720);
 });
