@@ -1,5 +1,5 @@
 import * as mediaModule from "https://esm.sh/mediabunny@1.66.8";
-import { getSmartFillCrop, getContainRect } from "./subject-tracking.js?v=3";
+import { getSmartFillCrop } from "./subject-tracking.js?v=4";
 
 let activeJob = null;
 let activeConversion = null;
@@ -40,28 +40,21 @@ self.onmessage = async (event) => {
     const canvas = new OffscreenCanvas(width, height);
     const context = canvas.getContext("2d", { alpha: false });
     if (!context) throw new Error("Your browser could not create a video rendering surface.");
-    const backgroundScale = Math.min(1, 480 / Math.max(width, height));
-    const backgroundCanvas = new OffscreenCanvas(
-      Math.max(2, Math.round(width * backgroundScale)),
-      Math.max(2, Math.round(height * backgroundScale))
-    );
-    const backgroundContext = backgroundCanvas.getContext("2d", { alpha: false });
 
     const subjectAt = (timestamp) => {
       const points = subjectTrack || [];
-      if (!points.length) return { x: 0.5, y: 0.5, width: 0, height: 0 };
+      if (!points.length) return null;
       if (timestamp <= points[0].time) return points[0];
       if (timestamp >= points[points.length - 1].time) return points[points.length - 1];
       let right = points.findIndex((point) => point.time >= timestamp);
       if (right < 1) right = 1;
       const a = points[right - 1], b = points[right];
       const ratio = (timestamp - a.time) / Math.max(0.001, b.time - a.time);
-      return {
-        x: a.x + (b.x - a.x) * ratio,
-        y: a.y + (b.y - a.y) * ratio,
-        width: (a.width || 0) + ((b.width || 0) - (a.width || 0)) * ratio,
-        height: (a.height || 0) + ((b.height || 0) - (a.height || 0)) * ratio
-      };
+      const point = { time: timestamp };
+      for (const key of ["x", "y", "left", "top", "right", "bottom", "width", "height", "area"]) {
+        if (Number.isFinite(a[key]) && Number.isFinite(b[key])) point[key] = a[key] + (b[key] - a[key]) * ratio;
+      }
+      return point;
     };
 
     const processFrame = (sample) => {
@@ -77,27 +70,14 @@ self.onmessage = async (event) => {
       context.imageSmoothingQuality = "high";
 
       if (framingMode === "smart-fill") {
-        const focus = subjectAt(sample.timestamp);
-        const crop = getSmartFillCrop(sourceWidth, sourceHeight, width, height, focus);
-        context.filter = "brightness(1.06) contrast(1.05) saturate(1.02)";
-        sample.draw(context, crop.x, crop.y, crop.width, crop.height, 0, 0, width, height);
-        context.filter = "none";
-      } else if (framingMode === "smart-fit") {
-        // Balanced framing: use a soft, low-resolution extension for the empty
-        // canvas area, but render the entire source frame at the largest possible
-        // proportional size. Never enlarge the subject independently or crop it.
-        backgroundContext.fillStyle = "#111";
-        backgroundContext.fillRect(0, 0, backgroundCanvas.width, backgroundCanvas.height);
-        backgroundContext.filter = "blur(18px) brightness(.58) saturate(.82)";
-        sample.drawWithFit(backgroundContext, { fit: "cover" });
-        backgroundContext.filter = "none";
-        context.drawImage(backgroundCanvas, 0, 0, width, height);
-        const rect = getContainRect(sourceWidth, sourceHeight, width, height, 0.015);
-        context.filter = "brightness(1.025) contrast(1.015)";
-        sample.draw(context, 0, 0, sourceWidth, sourceHeight,
-          rect.x, rect.y, rect.width, rect.height);
-        context.filter = "none";
+        const crop = getSmartFillCrop(sourceWidth, sourceHeight, width, height, subjectAt(sample.timestamp));
+        if (crop.mode === "crop") {
+          sample.draw(context, crop.x, crop.y, crop.width, crop.height, 0, 0, width, height);
+        } else {
+          sample.drawWithFit(context, { fit: "contain" });
+        }
       } else {
+        // No generated or blurred background: preserve the complete source frame.
         sample.drawWithFit(context, { fit: "contain" });
       }
       context.restore();

@@ -8,8 +8,8 @@
     <meta name="reframe-api-base" content="" />
     <title>reframe — social video, made simple</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="./styles.css?v=2" />
-    <script type="module" src="./app.js?v=12"></script>
+    <link rel="stylesheet" href="./styles.css?v=3" />
+    <script type="module" src="./app.js?v=13"></script>
   </head>
   <body>
     <header class="topbar">
@@ -24,7 +24,7 @@
       <section class="intro">
         <div class="eyebrow"><span class="eyebrow-line"></span>THE RIGHT FRAME, EVERYWHERE</div>
         <h1>One video.<br /><span>Everywhere it goes.</span></h1>
-        <p>Resize for your next post in a few clicks. Smart framing follows the main face while your video is processed privately on your device.</p>
+        <p>Resize for your next post in a few clicks. Smart framing tracks people and keeps them safely in frame while your video is processed privately on your device.</p>
         <div class="trust-row">
           <span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.2 8.1 13 15 6.8"/></svg>No sign-up</span>
           <span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.2 8.1 13 15 6.8"/></svg>No watermark</span>
@@ -77,9 +77,9 @@
           <div class="options-row options-row-three">
             <label class="option-field"><span>Resolution</span><select id="resolution-select" aria-label="Output resolution"></select></label>
             <label class="option-field"><span>Output</span><select id="codec-select" aria-label="Output format"></select></label>
-            <label class="option-field"><span>Framing</span><select id="framing-select" aria-label="Video framing mode"><option value="smart-fit" selected>AI Balanced · preserve proportions</option><option value="smart-fill">Fill Screen · crop edges</option><option value="proportional">Proportional · plain bars</option></select></label>
+            <label class="option-field"><span>Framing</span><select id="framing-select" aria-label="Video framing mode"><option value="smart-fill" selected>AI Subject Crop · protect people</option><option value="smart-fit">Fit Full Frame · no crop</option><option value="proportional">Proportional · no crop</option></select></label>
           </div>
-          <div class="framing-note"><span class="sparkle">✳</span><span><strong>AI Balanced · recommended.</strong> Keeps the entire original frame and every subject in proportion. The surrounding canvas is softly extended where aspect ratios differ.</span></div>
+          <div class="framing-note"><span class="sparkle">✳</span><span><strong>AI Subject Crop · recommended.</strong> Tracks a person’s visible body and follows them smoothly. It fills the screen only when the person fits safely; otherwise it preserves the full frame with plain dark space. No generated or blurred backgrounds.</span></div>
           <button id="convert-button" class="convert-button" type="button" disabled>
             <span>Make my video</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
           </button>
