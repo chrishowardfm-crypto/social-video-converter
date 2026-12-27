@@ -44,3 +44,10 @@ Before public launch, verify all values and acceptance constraints against each 
 ## Product and research scope
 
 Official platform and competitor pages could not be fetched in the implementation environment because external DNS/network access was unavailable. The platform references are provided for follow-up verification; this release does not claim a current, independently verified policy matrix or competitor study. No third-party competitor assets or proprietary processing technology are used.
+
+
+## Optional AI background expansion
+
+AI Background Expansion is an explicit opt-in paid mode powered by Luma Ray 3.2 through fal.ai. The free browser-local converter remains the default. AI mode requires the Cloudflare Pages Functions and the encrypted `FAL_KEY` production secret; see [AI background expansion setup](./docs/ai-background-expansion.md).
+
+**Current limitation:** the fal.ai Reframe endpoint accepts source clips of 10 seconds or less. Longer clips are deliberately kept on the local conversion path; automatic segmentation, stitching and audio remuxing are not yet implemented. The AI result's audio must be checked before publishing.
