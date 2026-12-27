@@ -1,5 +1,5 @@
 import * as mediaModule from "https://esm.sh/mediabunny@1.66.8";
-import { drawAutoFrame } from "./auto-framing.js?v=1";
+import { drawSmartFrame, interpolateSubject } from "./smart-frame-engine.js?v=1";
 
 let activeJob = null;
 let activeConversion = null;
@@ -41,28 +41,11 @@ self.onmessage = async (event) => {
     const context = canvas.getContext("2d", { alpha: false });
     if (!context) throw new Error("Your browser could not create a video rendering surface.");
 
-    const subjectAt = (timestamp) => {
-      const points = subjectTrack || [];
-      if (!points.length) return null;
-      if (timestamp <= points[0].time) return points[0];
-      if (timestamp >= points[points.length - 1].time) return points[points.length - 1];
-      let right = points.findIndex((point) => point.time >= timestamp);
-      if (right < 1) right = 1;
-      const a = points[right - 1], b = points[right];
-      const ratio = (timestamp - a.time) / Math.max(0.001, b.time - a.time);
-      const point = { time: timestamp };
-      for (const key of ["x", "y", "left", "top", "right", "bottom", "width", "height", "area"]) {
-        if (Number.isFinite(a[key]) && Number.isFinite(b[key])) point[key] = a[key] + (b[key] - a[key]) * ratio;
-      }
-      return point;
-    };
-
     const processFrame = (sample) => {
       const sourceWidth = sample.displayWidth;
       const sourceHeight = sample.displayHeight;
-      drawAutoFrame(context, sourceWidth, sourceHeight, width, height, subjectAt(sample.timestamp),
+      drawSmartFrame(context, sourceWidth, sourceHeight, width, height, interpolateSubject(subjectTrack || [], sample.timestamp),
         (target, sx, sy, sw, sh, dx, dy, dw, dh) => sample.draw(target, sx, sy, sw, sh, dx, dy, dw, dh));
-      context.restore();
       return canvas;
     };
 

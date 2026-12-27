@@ -1,6 +1,5 @@
 import { PLATFORMS, getFormatDimensions } from "./platforms.js";
-import { selectSubjectCandidate, smoothSubjectTrack } from "./subject-tracking.js?v=5";
-import { drawAutoFrame } from "./auto-framing.js?v=1";
+import { smoothSubjectTrack, interpolateSubject, drawSmartFrame } from "./smart-frame-engine.js?v=1";
 
 
 const MAX_FILE_BYTES = 100 * 1024 * 1024;
@@ -371,27 +370,13 @@ function extensionForMime(mime) {
 function createCanvasFrame(video, context, width, height, timestamp = video.currentTime) {
   const sourceWidth = video.videoWidth, sourceHeight = video.videoHeight;
   if (!sourceWidth || !sourceHeight) throw new Error("The source video has no readable frame dimensions.");
-  drawAutoFrame(context, sourceWidth, sourceHeight, width, height, subjectAt(timestamp),
+  drawSmartFrame(context, sourceWidth, sourceHeight, width, height, interpolateSubject(state.subjectTrack, timestamp),
     (target, sx, sy, sw, sh, dx, dy, dw, dh) => target.drawImage(video, sx, sy, sw, sh, dx, dy, dw, dh));
 }
 function makeCanvasFrame(video, context, width, height) {
   createCanvasFrame(video, context, width, height, video.currentTime);
 }
 
-function subjectAt(timestamp) {
-  const points = state.subjectTrack;
-  if (!points.length) return null;
-  if (timestamp <= points[0].time) return points[0];
-  if (timestamp >= points[points.length - 1].time) return points[points.length - 1];
-  const right = points.findIndex((point) => point.time >= timestamp);
-  const a = points[right - 1], b = points[right];
-  const ratio = (timestamp - a.time) / Math.max(0.001, b.time - a.time);
-  const point = { time: timestamp };
-  for (const key of ["x","y","left","top","right","bottom","width","height","area"]) {
-    if (Number.isFinite(a[key]) && Number.isFinite(b[key])) point[key] = a[key] + (b[key] - a[key]) * ratio;
-  }
-  return point;
-}
 async function analyzeMainSubject(jobId) {
   const video = elements.sourcePreview;
   const duration = video.duration;
@@ -401,7 +386,7 @@ async function analyzeMainSubject(jobId) {
   elements.convertButton.disabled = true;
   elements.progressLabel.textContent = "Finding your subject";
   elements.progressSubtext.textContent = "On-device pose and face tracking is locating safe crop boundaries.";
-  const worker = new Worker("./analysis-worker.js?v=5", { type: "module" });
+  const worker = new Worker("./analysis-worker.js?v=6", { type: "module" });
   state.analysisWorker = worker;
   let rejectPending = null;
   let settled = false;
@@ -728,7 +713,7 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
   }
 
   return await new Promise((resolve, reject) => {
-    const worker = new Worker("./video-worker.js?v=10", { type: "module" });
+    const worker = new Worker("./video-worker.js?v=11", { type: "module" });
     state.worker = worker;
 
     let settled = false;
