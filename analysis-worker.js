@@ -1,4 +1,4 @@
-import { selectSubjectCandidate, poseToSubjectCandidate, faceToSubjectCandidate } from "./subject-tracking.js?v=3";
+import { selectSubjectCandidate, poseToSubjectCandidate, faceToSubjectCandidate } from "./smart-frame-engine.js?v=1";
 let faceDetector=null, poseLandmarker=null, visionApi=null, fileset=null, busy=false, lastPoint=null;
 async function ensureFaceDetector(){
   if(faceDetector||!visionApi||!fileset)return;
