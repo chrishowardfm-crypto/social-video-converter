@@ -1022,8 +1022,10 @@ async function convertWithAiExpansion(platform, format, width, height, jobId) {
     for (let attempt = 0; attempt < 300; attempt++) {
       if (state.cancelled || jobId !== state.jobId) throw new Error("AI expansion cancelled.");
       await new Promise((resolve, reject) => {
-        const timer = setTimeout(resolve, 2000);
-        controller.signal.addEventListener("abort", () => { clearTimeout(timer); reject(new Error("AI expansion cancelled.")); }, { once: true });
+        const cleanup = () => controller.signal.removeEventListener("abort", onAbort);
+        const onAbort = () => { clearTimeout(timer); cleanup(); reject(new Error("AI expansion cancelled.")); };
+        const timer = setTimeout(() => { cleanup(); resolve(); }, 2000);
+        controller.signal.addEventListener("abort", onAbort, { once: true });
       });
       result = await request("/api/ai-reframe/status?status_url=" + encodeURIComponent(submitted.status_url) + "&response_url=" + encodeURIComponent(submitted.response_url));
       if (result.status === "COMPLETED") break;
