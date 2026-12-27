@@ -205,3 +205,13 @@ footer { max-width: 1160px; min-height: 69px; margin: auto; padding: 12px 32px; 
   .result-meta > div { padding: 8px 7px; }
   .result-meta strong { font-size: 10px; }
 }
+
+.ai-expansion-option { margin-top: 12px; display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid #dcd7ff; border-radius: 9px; background: #fbfaff; cursor: pointer; }
+.ai-expansion-option input { width: 16px; height: 16px; flex: 0 0 auto; margin: 2px 0 0; accent-color: var(--purple); }
+.ai-expansion-option input:disabled { cursor: not-allowed; }
+.ai-expansion-copy { display: flex; flex-direction: column; gap: 5px; }
+.ai-expansion-copy strong { color: #4d438e; font-size: 11px; }
+.ai-expansion-copy small { color: #77758c; font-size: 10px; line-height: 1.5; }
+.ai-expansion-copy small:last-child { color: #6154b4; font-weight: 600; }
+.ai-expansion-option:has(input:checked) { border-color: var(--purple); background: #f5f2ff; }
+.ai-expansion-option:has(input:disabled) { opacity: .58; cursor: not-allowed; }
