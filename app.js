@@ -1,5 +1,5 @@
 import { PLATFORMS, getFormatDimensions } from "./platforms.js";
-import { selectSubjectCandidate, smoothSubjectTrack } from "./subject-tracking.js?v=2";
+import { selectSubjectCandidate, smoothSubjectTrack, getSmartFillCrop } from "./subject-tracking.js?v=3";
 
 const API_BASE = (document.querySelector('meta[name="reframe-api-base"]')?.content || "").trim().replace(/\/+$/, "");
 
@@ -371,8 +371,7 @@ function extensionForMime(mime) {
 }
 
 function createCanvasFrame(video, context, width, height, timestamp = video.currentTime) {
-  const sourceWidth = video.videoWidth;
-  const sourceHeight = video.videoHeight;
+  const sourceWidth = video.videoWidth, sourceHeight = video.videoHeight;
   if (!sourceWidth || !sourceHeight) throw new Error("The source video has no readable frame dimensions.");
   context.save();
   context.imageSmoothingEnabled = true;
@@ -380,57 +379,40 @@ function createCanvasFrame(video, context, width, height, timestamp = video.curr
   context.clearRect(0, 0, width, height);
   context.fillStyle = "#111";
   context.fillRect(0, 0, width, height);
-
-  const sourceRatio = sourceWidth / sourceHeight;
-  const targetRatio = width / height;
   if (state.framingMode === "smart-fill") {
-    const cropWidth = sourceRatio > targetRatio ? sourceHeight * targetRatio : sourceWidth;
-    const cropHeight = sourceRatio > targetRatio ? sourceHeight : sourceWidth / targetRatio;
-    const focus = subjectAt(timestamp);
-    const centerX = focus.x * sourceWidth;
-    const centerY = focus.y * sourceHeight;
-    const sx = Math.max(0, Math.min(sourceWidth - cropWidth, centerX - cropWidth / 2));
-    const sy = Math.max(0, Math.min(sourceHeight - cropHeight, centerY - cropHeight / 2));
-    context.drawImage(video, sx, sy, cropWidth, cropHeight, 0, 0, width, height);
-  } else if (state.framingMode === "smart-fit") {
-    if (Math.abs(sourceRatio - targetRatio) > 0.01) {
-      const backgroundScale = Math.max(width / sourceWidth, height / sourceHeight);
-      const backgroundWidth = sourceWidth * backgroundScale;
-      const backgroundHeight = sourceHeight * backgroundScale;
-      context.filter = "blur(24px) brightness(.58) saturate(.82)";
-      context.drawImage(video, (width - backgroundWidth) / 2, (height - backgroundHeight) / 2, backgroundWidth, backgroundHeight);
-      context.filter = "none";
+    const crop = getSmartFillCrop(sourceWidth, sourceHeight, width, height, subjectAt(timestamp));
+    if (crop.mode === "crop") {
+      context.drawImage(video, crop.x, crop.y, crop.width, crop.height, 0, 0, width, height);
+    } else {
+      const scale = Math.min(width / sourceWidth, height / sourceHeight);
+      const drawWidth = sourceWidth * scale, drawHeight = sourceHeight * scale;
+      context.drawImage(video, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
     }
-    const foregroundScale = Math.min(width / sourceWidth, height / sourceHeight) * 0.97;
-    const foregroundWidth = sourceWidth * foregroundScale;
-    const foregroundHeight = sourceHeight * foregroundScale;
-    context.filter = "brightness(1.025) contrast(1.015)";
-    context.drawImage(video, (width - foregroundWidth) / 2, (height - foregroundHeight) / 2, foregroundWidth, foregroundHeight);
-    context.filter = "none";
   } else {
     const scale = Math.min(width / sourceWidth, height / sourceHeight);
-    const drawWidth = sourceWidth * scale;
-    const drawHeight = sourceHeight * scale;
+    const drawWidth = sourceWidth * scale, drawHeight = sourceHeight * scale;
     context.drawImage(video, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
   }
   context.restore();
 }
-
 function makeCanvasFrame(video, context, width, height) {
   createCanvasFrame(video, context, width, height, video.currentTime);
 }
 
 function subjectAt(timestamp) {
   const points = state.subjectTrack;
-  if (!points.length) return { x: 0.5, y: 0.5 };
+  if (!points.length) return null;
   if (timestamp <= points[0].time) return points[0];
   if (timestamp >= points[points.length - 1].time) return points[points.length - 1];
   const right = points.findIndex((point) => point.time >= timestamp);
   const a = points[right - 1], b = points[right];
   const ratio = (timestamp - a.time) / Math.max(0.001, b.time - a.time);
-  return { x: a.x + (b.x - a.x) * ratio, y: a.y + (b.y - a.y) * ratio };
+  const point = { time: timestamp };
+  for (const key of ["x","y","left","top","right","bottom","width","height","area"]) {
+    if (Number.isFinite(a[key]) && Number.isFinite(b[key])) point[key] = a[key] + (b[key] - a[key]) * ratio;
+  }
+  return point;
 }
-
 async function analyzeMainSubject(jobId) {
   const video = elements.sourcePreview;
   const duration = video.duration;
@@ -439,8 +421,8 @@ async function analyzeMainSubject(jobId) {
   elements.formatSection.classList.add("hidden");
   elements.convertButton.disabled = true;
   elements.progressLabel.textContent = "Finding your subject";
-  elements.progressSubtext.textContent = "AI face detection is running in a background worker";
-  const worker = new Worker("./analysis-worker.js?v=3", { type: "module" });
+  elements.progressSubtext.textContent = "On-device pose and face tracking is locating safe crop boundaries.";
+  const worker = new Worker("./analysis-worker.js?v=4", { type: "module" });
   state.analysisWorker = worker;
   let rejectPending = null;
   let settled = false;
@@ -522,7 +504,7 @@ async function analyzeMainSubject(jobId) {
           worker.addEventListener("error", onError, { once: true });
           worker.postMessage({ type: "frame", index, timestamp: time, bitmap }, [bitmap]);
         });
-        if (result.point) points.push({ time, x: result.point.x, y: result.point.y, width: result.point.width, height: result.point.height });
+        if (result.point) points.push({ time, ...result.point });
         elements.progressFill.style.width = `${Math.round(((index + 1) / (count + 1)) * 12)}%`;
       }
     } finally {
