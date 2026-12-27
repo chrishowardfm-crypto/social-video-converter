@@ -83,12 +83,18 @@ Edit `.env.ai`:
 - Set `AI_WORKFLOW_PATH` to the API workflow JSON path.
 - Check the three node IDs and input names against your exported API JSON.
 
-Start it:
+Validate the exported workflow mapping without a GPU render first:
 
 ```sh
 set -a
 . ./.env.ai
 set +a
+AI_WORKER_VALIDATE_ONLY=1 node backend/ai-worker.mjs
+```
+
+If validation succeeds, start the service normally:
+
+```sh
 node backend/ai-worker.mjs
 ```
 
