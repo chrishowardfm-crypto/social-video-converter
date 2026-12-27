@@ -6,11 +6,10 @@
     <meta name="theme-color" content="#f8f8fc" />
     <meta name="description" content="Resize videos for social platforms with intelligent, private browser processing." />
     <meta name="reframe-api-base" content="" />
-    <meta name="reframe-ai-base" content="" />
     <title>reframe — social video, made simple</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./styles.css?v=4" />
-    <script type="module" src="./app.js?v=18"></script>
+    <script type="module" src="./app.js?v=19"></script>
   </head>
   <body>
     <header class="topbar">
@@ -25,7 +24,7 @@
       <section class="intro">
         <div class="eyebrow"><span class="eyebrow-line"></span>THE RIGHT FRAME, EVERYWHERE</div>
         <h1>One video.<br /><span>Everywhere it goes.</span></h1>
-        <p>Resize for your next post in a few clicks. Use local smart framing, or choose optional AI background fill to generate the missing scene around your original footage.</p>
+        <p>Resize for your next post in a few clicks. Reframe automatically follows your subject, protects important content, and fills the destination frame without stretching your video.</p>
         <div class="trust-row">
           <span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.2 8.1 13 15 6.8"/></svg>No sign-up</span>
           <span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.2 8.1 13 15 6.8"/></svg>No watermark</span>
@@ -78,10 +77,8 @@
           <div class="options-row options-row-three">
             <label class="option-field"><span>Resolution</span><select id="resolution-select" aria-label="Output resolution"></select></label>
             <label class="option-field"><span>Output</span><select id="codec-select" aria-label="Output format"></select></label>
-            <label class="option-field"><span>Framing</span><select id="framing-select" aria-label="Video framing mode"><option value="smart-fill" selected>AI Subject Crop · protect people</option><option value="cpu-scene-extend">CPU Scene Extend · no GPU</option><option value="smart-fit">Fit Full Frame · no crop</option><option value="proportional">Proportional · no crop</option><option value="ai-outpaint" disabled>AI Background Fill · GPU setup required</option></select></label>
           </div>
-          <div class="framing-note"><span class="sparkle">✳</span><span><strong>AI Subject Crop · recommended.</strong> Tracks the main person and crops when safe. Otherwise the full frame stays proportionate over a softly blurred copy of the video, so every output is edge-to-edge. No AI-generated content; your video stays on your device.</span></div>
-          <label id="ai-prompt-wrap" class="ai-prompt-wrap hidden" for="ai-prompt"><span>Describe the missing background (optional)</span><textarea id="ai-prompt" rows="3" maxlength="2000" placeholder="Example: Continue the beach, sky and waves naturally beyond the edges. Keep the person and camera movement unchanged."></textarea><small>Only used in AI Background Fill. Leave blank for an automatic scene-continuation prompt.</small></label>
+          <div class="framing-note"><span class="sparkle">✳</span><span><strong>Automatic Smart Frame.</strong> Reframe follows the main person when possible, crops only when important content fits safely, and otherwise keeps the complete video over a softly blurred, full-bleed background. It preserves proportions and never stretches faces or objects. All analysis and processing stays on your device.</span></div>
           <button id="convert-button" class="convert-button" type="button" disabled>
             <span>Make my video</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
           </button>
@@ -126,7 +123,7 @@
       <button id="close-privacy" class="dialog-close" type="button" aria-label="Close">×</button>
       <div class="eyebrow"><span class="eyebrow-line"></span>PRIVACY & LIMITS</div>
       <h2>Your video stays yours.</h2>
-      <p>Local framing modes process your video in your browser and do not upload the source video. Optional AI Background Fill is different: only when you explicitly select it, the video is uploaded to the separately deployed self-hosted GPU worker configured by the site operator. That worker sends it to the connected ComfyUI/LTX model server for generation. Review the operator’s hosting and retention settings before using AI mode.</p>
+      <p>Automatic Smart Frame analyses and processes your video locally in your browser. The source video is not uploaded for framing. Subject detection runs on-device; when it cannot confidently identify a subject, the converter preserves the complete original frame over a source-derived background.</p>
       <p>Browser conversion uses background workers with Mediabunny and WebCodecs to decode, resize and encode frames locally. For source videos of 40 MB or more, supported browsers offer a save-location prompt and stream the MP4 directly to disk to reduce memory use. Smaller exports and browsers without direct file saving use browser memory. Hardware acceleration is requested when available. Speed depends on your device, browser, source codec, video length and output resolution. Keep this tab open until the download is ready.</p>
       <p>Link import supports direct, publicly accessible HTTPS video files. Social-media post pages, private content, DRM-protected media and paywalled sources are not extracted or bypassed. Platform imports require official, authorized integrations. Never paste a link you aren’t authorized to use.</p>
       <button id="privacy-done" class="convert-button dialog-done" type="button">Got it</button>
