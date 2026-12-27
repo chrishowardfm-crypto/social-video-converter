@@ -16,7 +16,7 @@ self.onmessage = async (event) => {
   }
   if (message.type !== "convert") return;
 
-  const { jobId, file, width, height, subjectTrack, platform, format, writable } = message;
+  const { jobId, file, width, height, subjectTrack, platform, format, writable, preserveFullFrame = false } = message;
   activeJob = jobId;
   let input = null;
   try {
@@ -45,7 +45,8 @@ self.onmessage = async (event) => {
       const sourceWidth = sample.displayWidth;
       const sourceHeight = sample.displayHeight;
       drawSmartFrame(context, sourceWidth, sourceHeight, width, height, interpolateSubject(subjectTrack || [], sample.timestamp),
-        (target, sx, sy, sw, sh, dx, dy, dw, dh) => sample.draw(target, sx, sy, sw, sh, dx, dy, dw, dh));
+        (target, sx, sy, sw, sh, dx, dy, dw, dh) => sample.draw(target, sx, sy, sw, sh, dx, dy, dw, dh),
+        { preserveFullFrame });
       return canvas;
     };
 

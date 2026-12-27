@@ -26,9 +26,33 @@ test("unsafe subject crop preserves the complete undistorted source", () => {
   assert.ok(Math.abs(plan.fit.width / plan.fit.height - 1080 / 1920) < 1e-9);
 });
 
-test("missing or invalid detection never produces an arbitrary crop", () => {
-  assert.equal(getSmartFramePlan(1920,1080,1080,1920,null).mode, "contain");
-  assert.equal(getSmartFramePlan(1920,1080,1080,1920,{left:0.8,right:0.2,top:0,bottom:1}).mode, "contain");
+test("smart fallback fills the destination when subject tracking is missing", () => {
+  const plan = getSmartFramePlan(1920, 1080, 1080, 1920, null);
+  assert.equal(plan.mode, "crop");
+  assert.equal(plan.reason, "subject-not-confident-fill");
+  assert.ok(plan.crop.width / plan.crop.height < 1);
+  assert.ok(plan.crop.x >= 0 && plan.crop.y >= 0);
+  assert.ok(plan.crop.x + plan.crop.width <= 1920);
+  assert.ok(plan.crop.y + plan.crop.height <= 1080);
+});
+
+test("smart fallback biases the crop toward an unsafe or oversized subject", () => {
+  const plan = getSmartFramePlan(1080, 1920, 1920, 1080, tallSubject);
+  assert.equal(plan.mode, "crop");
+  assert.equal(plan.reason, "subject-exceeds-crop-window-fill");
+  assert.ok(plan.crop.y > 0);
+  assert.ok(plan.crop.x >= 0 && plan.crop.x + plan.crop.width <= 1080);
+});
+
+test("preserve-full-frame option keeps blurred contain fallback when tracking is unavailable", () => {
+  const plan = getSmartFramePlan(1920, 1080, 1080, 1920, null, { preserveFullFrame: true });
+  assert.equal(plan.mode, "contain");
+  assert.equal(plan.reason, "subject-not-confident-preserved");
+  assert.equal(plan.crop, null);
+});
+
+test("invalid subject bounds use the safe fill fallback", () => {
+  assert.equal(getSmartFramePlan(1920,1080,1080,1920,{left:0.8,right:0.2,top:0,bottom:1}).mode, "crop");
 });
 
 test("subjects touching a source edge remain crop-safe when the crop retains that edge", () => {

@@ -163,7 +163,7 @@ export function getCoverRect(sourceWidth, sourceHeight, targetWidth, targetHeigh
  * headroom and side-room; the crop is clamped to source edges and accepted only
  * if every detected bound remains visible. No subject or unsafe crop means fit.
  */
-export function getSmartFramePlan(sourceWidth, sourceHeight, targetWidth, targetHeight, subject = null) {
+export function getSmartFramePlan(sourceWidth, sourceHeight, targetWidth, targetHeight, subject = null, options = {}) {
   if (!finitePositive(sourceWidth, sourceHeight, targetWidth, targetHeight)) {
     throw new RangeError("Source and output dimensions must be positive finite numbers.");
   }
@@ -173,16 +173,29 @@ export function getSmartFramePlan(sourceWidth, sourceHeight, targetWidth, target
   const sourceRatio = sourceWidth / sourceHeight;
   const cropWidth = sourceRatio > ratio ? sourceHeight * ratio : sourceWidth;
   const cropHeight = sourceRatio > ratio ? sourceHeight : sourceWidth / ratio;
-  if (!subject || ![subject.left, subject.top, subject.right, subject.bottom].every(Number.isFinite)) {
-    return { mode: "contain", reason: "subject-not-confident", fit, backdrop, crop: null };
-  }
+  const validSubject = subject && [subject.left, subject.top, subject.right, subject.bottom].every(Number.isFinite);
+  const fallbackPlan = (reason, centerX = sourceWidth / 2, centerY = sourceHeight / 2) => {
+    if (options.preserveFullFrame === true) {
+      return { mode: "contain", reason: reason + "-preserved", fit, backdrop, crop: null };
+    }
+    const x = clamp(centerX - cropWidth / 2, 0, sourceWidth - cropWidth);
+    const y = clamp(centerY - cropHeight / 2, 0, sourceHeight - cropHeight);
+    return {
+      mode: "crop",
+      reason: reason + "-fill",
+      fit,
+      backdrop,
+      crop: { x, y, width: cropWidth, height: cropHeight }
+    };
+  };
+  if (!validSubject) return fallbackPlan("subject-not-confident");
 
   const left = clamp(subject.left, 0, 1) * sourceWidth;
   const right = clamp(subject.right, 0, 1) * sourceWidth;
   const top = clamp(subject.top, 0, 1) * sourceHeight;
   const bottom = clamp(subject.bottom, 0, 1) * sourceHeight;
   if (right <= left || bottom <= top) {
-    return { mode: "contain", reason: "invalid-subject-bounds", fit, backdrop, crop: null };
+    return fallbackPlan("invalid-subject-bounds");
   }
 
   const subjectWidth = right - left;
@@ -190,7 +203,7 @@ export function getSmartFramePlan(sourceWidth, sourceHeight, targetWidth, target
   const safeX = Math.max(sourceWidth * 0.012, subjectWidth * 0.055);
   const safeY = Math.max(sourceHeight * 0.012, subjectHeight * 0.045);
   if (subjectWidth + safeX * 2 > cropWidth || subjectHeight + safeY * 2 > cropHeight) {
-    return { mode: "contain", reason: "subject-exceeds-crop-window", fit, backdrop, crop: null };
+    return fallbackPlan("subject-exceeds-crop-window", (left + right) / 2, (top + bottom) / 2);
   }
 
   const centerX = (left + right) / 2;
@@ -210,7 +223,7 @@ export function getSmartFramePlan(sourceWidth, sourceHeight, targetWidth, target
     safeTop >= y - 0.5 && safeBottom <= y + cropHeight + 0.5;
   return safe
     ? { mode: "crop", reason: "subject-safe-crop", fit, backdrop, crop }
-    : { mode: "contain", reason: "subject-near-frame-edge", fit, backdrop, crop: null };
+    : fallbackPlan("subject-near-frame-edge", centerX, centerY);
 }
 
 /**
@@ -218,9 +231,9 @@ export function getSmartFramePlan(sourceWidth, sourceHeight, targetWidth, target
  * a destination rectangle, allowing the same code to work with HTMLVideoElement
  * and Mediabunny VideoSample sources.
  */
-export function drawSmartFrame(context, sourceWidth, sourceHeight, targetWidth, targetHeight, subject, draw) {
+export function drawSmartFrame(context, sourceWidth, sourceHeight, targetWidth, targetHeight, subject, draw, options = {}) {
   if (!context || typeof draw !== "function") throw new TypeError("A 2D context and frame drawing callback are required.");
-  const plan = getSmartFramePlan(sourceWidth, sourceHeight, targetWidth, targetHeight, subject);
+  const plan = getSmartFramePlan(sourceWidth, sourceHeight, targetWidth, targetHeight, subject, options);
   context.save();
   try {
     context.clearRect(0, 0, targetWidth, targetHeight);
@@ -229,18 +242,20 @@ export function drawSmartFrame(context, sourceWidth, sourceHeight, targetWidth, 
     context.imageSmoothingEnabled = true;
     context.imageSmoothingQuality = "high";
 
-    const blur = Math.max(12, Math.round(Math.min(targetWidth, targetHeight) * 0.018));
-    context.save();
-    try {
-      if ("filter" in context) context.filter = `blur(${blur}px) brightness(0.58) saturate(0.9)`;
-      draw(context, 0, 0, sourceWidth, sourceHeight,
-        plan.backdrop.x - blur * 2, plan.backdrop.y - blur * 2,
-        plan.backdrop.width + blur * 4, plan.backdrop.height + blur * 4);
-    } finally {
-      context.restore();
+    if (plan.mode === "contain") {
+      const blur = Math.max(12, Math.round(Math.min(targetWidth, targetHeight) * 0.018));
+      context.save();
+      try {
+        if ("filter" in context) context.filter = `blur(${blur}px) brightness(0.58) saturate(0.9)`;
+        draw(context, 0, 0, sourceWidth, sourceHeight,
+          plan.backdrop.x - blur * 2, plan.backdrop.y - blur * 2,
+          plan.backdrop.width + blur * 4, plan.backdrop.height + blur * 4);
+      } finally {
+        context.restore();
+      }
+      context.fillStyle = "rgba(0,0,0,0.12)";
+      context.fillRect(0, 0, targetWidth, targetHeight);
     }
-    context.fillStyle = "rgba(0,0,0,0.12)";
-    context.fillRect(0, 0, targetWidth, targetHeight);
 
     if (plan.mode === "crop") {
       const crop = plan.crop;

@@ -1,5 +1,5 @@
 import { PLATFORMS, getFormatDimensions } from "./platforms.js";
-import { smoothSubjectTrack, interpolateSubject, drawSmartFrame } from "./smart-frame-engine.js?v=1";
+import { smoothSubjectTrack, interpolateSubject, drawSmartFrame } from "./smart-frame-engine.js?v=2";
 
 
 const MAX_FILE_BYTES = 100 * 1024 * 1024;
@@ -47,6 +47,7 @@ const elements = {
   formatList: $("#format-list"),
   resolutionSelect: $("#resolution-select"),
   codecSelect: $("#codec-select"),
+  preserveFullFrame: $("#preserve-full-frame"),
   convertButton: $("#convert-button"),
   progressSection: $("#progress-section"),
   progressLabel: $("#progress-label"),
@@ -386,7 +387,7 @@ async function analyzeMainSubject(jobId) {
   elements.convertButton.disabled = true;
   elements.progressLabel.textContent = "Finding your subject";
   elements.progressSubtext.textContent = "On-device pose and face tracking is locating safe crop boundaries.";
-  const worker = new Worker("./analysis-worker.js?v=6", { type: "module" });
+  const worker = new Worker("./analysis-worker.js?v=7", { type: "module" });
   state.analysisWorker = worker;
   let rejectPending = null;
   let settled = false;
@@ -713,7 +714,7 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
   }
 
   return await new Promise((resolve, reject) => {
-    const worker = new Worker("./video-worker.js?v=11", { type: "module" });
+    const worker = new Worker("./video-worker.js?v=12", { type: "module" });
     state.worker = worker;
 
     let settled = false;
@@ -762,6 +763,7 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
           clearOutput();
           state.outputUrl = URL.createObjectURL(blob);
           elements.resultPreview.src = state.outputUrl;
+          elements.resultPreview.style.aspectRatio = `${data.width} / ${data.height}`;
           elements.resultSize.textContent = formatBytes(blob.size || data.size);
           elements.resultDimensions.textContent = data.width + " × " + data.height + " · " + data.ratio;
           elements.resultFormat.textContent = "MP4 · H.264";
@@ -808,7 +810,8 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
       subjectTrack: state.subjectTrack,
       platform: { name: platform.name },
       format: { name: format.name, ratio: format.ratio },
-      writable: state.outputWritable || null
+      writable: state.outputWritable || null,
+      preserveFullFrame: elements.preserveFullFrame.checked
     };
     try {
       if (state.outputWritable) worker.postMessage(message, [state.outputWritable]);
