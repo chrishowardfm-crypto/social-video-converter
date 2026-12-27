@@ -985,7 +985,8 @@ async function convertWithAiExpansion(platform, format, width, height, jobId) {
   const estimate = (Math.ceil(duration) * 0.12).toFixed(2);
   const confirmed = window.confirm(
     "AI Background Expansion will upload your video to fal.ai and process it with Luma Ray 3.2.\n\n" +
-    "Estimated provider charge: $" + estimate + " USD at 720p. The actual charge is determined by fal.ai.\n\n" +
+    "Estimated provider charge: $" + estimate + " USD at 720p. The actual charge is determined by fal.ai.\n" +
+    "AI output audio is not guaranteed to match the original.\n\n" +
     "Your source is not sent anywhere unless you confirm. Continue?"
   );
   if (!confirmed) return;
