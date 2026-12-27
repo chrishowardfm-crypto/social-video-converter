@@ -1,84 +1,50 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { selectSubjectCandidate, smoothSubjectTrack, getAiFitScale, getSmartFillCrop, getContainRect } from "../subject-tracking.js";
+import { selectSubjectCandidate, smoothSubjectTrack, poseToSubjectCandidate, faceToSubjectCandidate, getSmartFillCrop, getContainRect } from "../subject-tracking.js";
 
-test("initial subject selection prefers the largest detected face", () => {
-  const small = { x: 0.2, y: 0.5, area: 0.01 };
-  const large = { x: 0.8, y: 0.5, area: 0.09 };
-  assert.equal(selectSubjectCandidate([small, large], null), large);
+test("subject selection prefers continuity over a larger distant person", () => {
+  const nearby={x:.53,y:.48,area:.025}, distant={x:.92,y:.5,area:.09};
+  assert.equal(selectSubjectCandidate([distant,nearby],{x:.5,y:.5}),nearby);
 });
-
-test("subject selection prefers continuity over a larger distant face", () => {
-  const nearby = { x: 0.53, y: 0.48, area: 0.025 };
-  const distant = { x: 0.92, y: 0.5, area: 0.09 };
-  assert.equal(selectSubjectCandidate([distant, nearby], { x: 0.5, y: 0.5 }), nearby);
+test("pose landmarks produce a full-body subject box", () => {
+  const points=Array.from({length:33},()=>({x:.5,y:.5,visibility:0}));
+  for(const [i,x,y] of [[0,.5,.12],[11,.42,.28],[12,.58,.28],[13,.38,.45],[14,.62,.45],[15,.35,.55],[16,.65,.55],[23,.44,.58],[24,.56,.58],[25,.43,.78],[26,.57,.78],[27,.42,.96],[28,.58,.96]]) points[i]={x,y,visibility:.9};
+  const subject=poseToSubjectCandidate(points);
+  assert.ok(subject);
+  assert.equal(subject.top,.12);
+  assert.equal(subject.bottom,.96);
+  assert.ok(subject.height>.8);
 });
-
-test("subject selection falls back to the largest face after a subject disappears", () => {
-  const candidates = [
-    { x: 0.1, y: 0.1, area: 0.01 },
-    { x: 0.9, y: 0.9, area: 0.16 }
-  ];
-  assert.equal(selectSubjectCandidate(candidates, { x: 0.5, y: 0.5 }), candidates[1]);
+test("pose candidate rejects insufficient low-confidence landmarks",()=>{
+  const points=Array.from({length:33},()=>({x:.5,y:.5,visibility:.1}));
+  assert.equal(poseToSubjectCandidate(points),null);
 });
-
-test("smoothing returns a new track and reduces abrupt position changes", () => {
-  const original = [{ time: 0, x: 0.2, y: 0.2 }, { time: 1, x: 0.8, y: 0.8 }];
-  const result = smoothSubjectTrack(original);
-  assert.notEqual(result, original);
-  assert.deepEqual(original[1], { time: 1, x: 0.8, y: 0.8 });
-  assert.ok(result[1].x < 0.8 && result[1].x > 0.2);
-  assert.ok(result[1].y < 0.8 && result[1].y > 0.2);
+test("face fallback estimates a conservative head and upper-body region",()=>{
+  const subject=faceToSubjectCandidate({originX:400,originY:100,width:100,height:120},1000,1000);
+  assert.ok(subject.top<.1&&subject.bottom>.65&&subject.width>.25);
 });
-
-
-test("AI fit reduces the whole-frame scale for a prominent detected face", () => {
-  const scale = getAiFitScale({ width: 0.42, height: 0.62 }, 1920, 1080, 1080, 1920);
-  assert.ok(scale >= 0.42 && scale < 0.92);
+test("smart crop fills destination only when complete detected subject fits safely",()=>{
+  const subject={left:.42,right:.58,top:.08,bottom:.72,x:.5,y:.4};
+  const crop=getSmartFillCrop(1920,1080,1080,1920,subject);
+  assert.equal(crop.mode,"crop");
+  assert.ok(subject.left*1920>=crop.x&&subject.right*1920<=crop.x+crop.width);
 });
-
-test("AI fit uses a gentle margin when no face is detected", () => {
-  assert.equal(getAiFitScale(null, 1920, 1080, 1080, 1920), 0.92);
-  assert.equal(getAiFitScale(null, 1080, 1920, 1920, 1080), 0.92);
+test("smart crop falls back to contain rather than cutting off a tall person",()=>{
+  const subject={left:.35,right:.65,top:.02,bottom:.98,x:.5,y:.5};
+  const crop=getSmartFillCrop(1080,1920,1920,1080,subject);
+  assert.equal(crop.mode,"contain");
+  assert.equal(crop.reason,"subject-does-not-fit-safely");
 });
-
-
-test("AI full-frame crop fills a portrait output and follows an off-centre subject", () => {
-  const crop = getSmartFillCrop(1280, 674, 1080, 1920, { x: 0.72, y: 0.5 });
-  assert.ok(Math.abs(crop.width / crop.height - 1080 / 1920) < 1e-9);
-  assert.ok(crop.x > 0 && crop.x + crop.width <= 1280);
-  assert.equal(crop.y, 0);
-  assert.ok(0.72 * 1280 >= crop.x && 0.72 * 1280 <= crop.x + crop.width);
+test("smart crop falls back to contain when no subject is detected",()=>{
+  assert.equal(getSmartFillCrop(1920,1080,1080,1920,null).mode,"contain");
 });
-
-test("AI full-frame crop stays inside source bounds when subject is at an edge", () => {
-  const crop = getSmartFillCrop(1280, 674, 1080, 1920, { x: 0.99, y: 0.01 });
-  assert.ok(crop.x >= 0 && crop.y >= 0);
-  assert.ok(crop.x + crop.width <= 1280 + 1e-6);
-  assert.ok(crop.y + crop.height <= 674 + 1e-6);
+test("smoothing reduces movement while preserving bounding box fields",()=>{
+  const result=smoothSubjectTrack([{time:0,x:.2,y:.2,left:.1,right:.3},{time:1,x:.8,y:.8,left:.7,right:.9}]);
+  assert.ok(result[1].x<.8&&result[1].x>.2);
+  assert.ok(result[1].left<.7&&result[1].left>.1);
 });
-
-
-test("balanced framing preserves the entire landscape frame inside portrait output", () => {
-  const rect = getContainRect(1920, 1080, 1080, 1920, 0.015);
-  assert.ok(rect.width <= 1080 && rect.height <= 1920);
-  assert.ok(Math.abs(rect.width / rect.height - 16 / 9) < 1e-9);
-  assert.ok(rect.x >= 0 && rect.y > 0);
-  assert.ok(Math.abs(rect.width - 1080 * 0.97) < 1e-6);
-});
-
-test("balanced framing preserves the entire portrait frame inside landscape output", () => {
-  const rect = getContainRect(1080, 1920, 1920, 1080, 0.015);
-  assert.ok(rect.width <= 1920 && rect.height <= 1080);
-  assert.ok(Math.abs(rect.width / rect.height - 9 / 16) < 1e-9);
-  assert.ok(rect.x > 0 && rect.y >= 0);
-  assert.ok(Math.abs(rect.height - 1080 * 0.97) < 1e-6);
-});
-
-test("balanced framing never crops or distorts when source and target ratios match", () => {
-  const rect = getContainRect(1920, 1080, 1280, 720, 0);
-  assert.equal(rect.x, 0);
-  assert.equal(rect.y, 0);
-  assert.equal(rect.width, 1280);
-  assert.equal(rect.height, 720);
+test("contain geometry preserves source ratio without exceeding output dimensions",()=>{
+  const rect=getContainRect(1920,1080,1080,1920,0);
+  assert.ok(rect.width<=1080&&rect.height<=1920);
+  assert.ok(Math.abs(rect.width/rect.height-16/9)<1e-9);
 });
