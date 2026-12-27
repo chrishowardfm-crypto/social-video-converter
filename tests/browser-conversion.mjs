@@ -74,7 +74,7 @@ try {
 
   await page.locator('[data-platform="instagram"]').click();
   await page.waitForFunction(() => !document.querySelector("#format-section").classList.contains("hidden"), undefined, { timeout: 10000 });
-  await page.locator("#framing-select").selectOption("proportional");
+  await page.locator("#framing-select").selectOption("smart-fit");
   await page.locator("#convert-button").click();
 
   await page.waitForFunction(() => {
