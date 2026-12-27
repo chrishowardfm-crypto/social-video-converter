@@ -1,0 +1,8 @@
+name = "reframe-ai-proxy"
+main = "./ai-proxy.js"
+compatibility_date = "2026-12-27"
+workers_dev = true
+
+[vars]
+APP_ORIGIN = "https://YOUR-SITE.pages.dev"
+MAX_UPLOAD_BYTES = "104857600"

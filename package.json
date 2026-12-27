@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test",
-    "start:backend": "node backend/server.mjs"
+    "test": "npm run check:ai && node --test",
+    "start:backend": "node backend/server.mjs",
+    "check:ai": "node --check app.js && node --check backend/ai-worker.mjs && node --check cloudflare/ai-proxy.js"
   }
 }

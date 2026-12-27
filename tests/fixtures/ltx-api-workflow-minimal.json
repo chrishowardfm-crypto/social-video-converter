@@ -1,0 +1,7 @@
+{
+  "5060": { "class_type": "VHS_LoadVideo", "inputs": { "video": "source.mp4" } },
+  "5151:5097": { "class_type": "PrimitiveInt", "inputs": { "value": 16 } },
+  "5151:5098": { "class_type": "PrimitiveInt", "inputs": { "value": 9 } },
+  "5151:5138": { "class_type": "CLIPTextEncode", "inputs": { "text": "Extend the scene." } },
+  "5152": { "class_type": "VHS_VideoCombine", "inputs": { "filename_prefix": "outpaint_output" } }
+}
