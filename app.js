@@ -1092,7 +1092,7 @@ async function convertVideo() {
       return;
     }
   }
-  if (state.framingMode === "smart-fill") {
+  if (state.framingMode === "smart-fill" || state.framingMode === "cpu-scene-extend") {
     try { state.subjectTrack = await analyzeMainSubject(jobId); }
     catch { state.subjectTrack = []; }
     if (state.cancelled || jobId !== state.jobId) return;
@@ -1218,9 +1218,11 @@ function setupEvents() {
       ? "<strong>AI Background Fill · optional GPU processing.</strong> Sends this video to the configured self-hosted AI worker to generate the missing scene around the original footage. Processing may take several minutes and depends on available GPU capacity."
       : state.framingMode === "smart-fill"
       ? "<strong>AI Subject Crop · recommended.</strong> Tracks the person’s visible body and follows them smoothly. It crops only when the person plus safety margins fit; otherwise it preserves the whole frame. No generated or blurred backgrounds."
-      : state.framingMode === "smart-fit"
-        ? "<strong>Fit Full Frame.</strong> Keeps every source pixel in proportion with plain dark space where the aspect ratios differ."
-        : "<strong>Proportional · no crop.</strong> Preserves every source pixel with plain empty bars where the aspect ratios differ.";
+      : state.framingMode === "cpu-scene-extend"
+        ? "<strong>CPU Scene Extend · no GPU.</strong> Tracks the subject and, when a safe crop is not possible, extends the nearest scene edges with mirrored edge detail. Everything runs locally in your browser; it does not invent unseen objects or upload your video."
+        : state.framingMode === "smart-fit"
+          ? "<strong>Fit Full Frame.</strong> Keeps every source pixel in proportion with plain dark space where the aspect ratios differ."
+          : "<strong>Proportional · no crop.</strong> Preserves every source pixel with plain empty bars where the aspect ratios differ.";
   });
   elements.convertButton.addEventListener("click", convertVideo);
   elements.cancelButton.addEventListener("click", cancelConversion);

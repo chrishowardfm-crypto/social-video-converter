@@ -1,5 +1,6 @@
 import * as mediaModule from "https://esm.sh/mediabunny@1.66.8";
 import { getSmartFillCrop, getContainRect, getCoverRect } from "./subject-tracking.js?v=5";
+import { drawSceneExtension } from "./cpu-scene-extend.js?v=1";
 
 let activeJob = null;
 let activeConversion = null;
@@ -70,29 +71,18 @@ self.onmessage = async (event) => {
       context.imageSmoothingQuality = "high";
 
       if (framingMode === "smart-fill") {
-        // Draw the source-derived full-bleed background first. Keep the foreground
-        // drawing explicit below: drawWithFit() may clear/paint its own fit canvas
-        // and can therefore reintroduce black letterbox bands over this backdrop.
         const backdrop = getCoverRect(sourceWidth, sourceHeight, width, height);
         const blur = Math.max(18, Math.round(Math.min(width, height) * 0.025));
-        context.save();
-        context.filter = "blur(" + blur + "px) brightness(0.58) saturate(1.08)";
-        sample.draw(context, 0, 0, sourceWidth, sourceHeight,
-          backdrop.x - blur * 2, backdrop.y - blur * 2,
-          backdrop.width + blur * 4, backdrop.height + blur * 4);
-        context.restore();
-        context.fillStyle = "rgba(0, 0, 0, 0.12)";
-        context.fillRect(0, 0, width, height);
+        context.save(); context.filter = "blur(" + blur + "px) brightness(0.58) saturate(1.08)";
+        sample.draw(context, 0, 0, sourceWidth, sourceHeight, backdrop.x - blur * 2, backdrop.y - blur * 2, backdrop.width + blur * 4, backdrop.height + blur * 4);
+        context.restore(); context.fillStyle = "rgba(0, 0, 0, 0.12)"; context.fillRect(0, 0, width, height);
       }
-
-      if (framingMode === "smart-fill") {
+      if (framingMode === "smart-fill" || framingMode === "cpu-scene-extend") {
         const crop = getSmartFillCrop(sourceWidth, sourceHeight, width, height, subjectAt(sample.timestamp));
-        if (crop.mode === "crop") {
-          sample.draw(context, crop.x, crop.y, crop.width, crop.height, 0, 0, width, height);
-        } else {
-          // Exact proportional foreground placement. Never use drawWithFit here:
-          // its internal canvas fill can overwrite the full-bleed backdrop.
+        if (crop.mode === "crop") sample.draw(context, crop.x, crop.y, crop.width, crop.height, 0, 0, width, height);
+        else {
           const fit = getContainRect(sourceWidth, sourceHeight, width, height);
+          if (framingMode === "cpu-scene-extend") drawSceneExtension(sample, context, sourceWidth, sourceHeight, width, height, fit);
           sample.draw(context, 0, 0, sourceWidth, sourceHeight, fit.x, fit.y, fit.width, fit.height);
         }
       } else {
