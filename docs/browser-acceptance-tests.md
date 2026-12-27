@@ -18,9 +18,7 @@ This smoke test uses a synthetic clip and one browser. It does **not** prove Sma
 ## Core conversion checks
 
 1. Load each supported test clip. Confirm the preview, duration, dimensions, and selected filename are correct.
-2. Choose a vertical preset and export in **Smart Fill**. Confirm the face stays reasonably in frame as it moves; check the beginning, middle, and end. If no face is detected, confirm the crop falls back to center without failing.
-3. Export the same clip in **Smart Fit**. Confirm the complete source frame remains visible over a blurred background.
-4. Export in **Proportional Resize**. Confirm the complete source frame remains visible with letterboxing and is not stretched.
+2. Choose a vertical preset and export using **Automatic Smart Frame**. Confirm the face/person stays reasonably in frame as it moves; check the beginning, middle, and end. If no subject is detected or a crop would cut them off, confirm the complete source remains visible over the blurred source-derived background.
 5. Play each output from beginning to end. Confirm it opens as MP4, has the requested dimensions, and audio remains present and synchronized.
 6. Repeat with landscape input, MOV, WebM, and a rotated clip. Record unsupported source/codec cases as compatibility failures rather than assuming all browsers support them.
 
