@@ -31,6 +31,13 @@ test("missing or invalid detection never produces an arbitrary crop", () => {
   assert.equal(getSmartFramePlan(1920,1080,1080,1920,{left:0.8,right:0.2,top:0,bottom:1}).mode, "contain");
 });
 
+test("subjects touching a source edge remain crop-safe when the crop retains that edge", () => {
+  const edgeSubject = {left:0,right:.22,top:.12,bottom:.88,x:.11,y:.5,width:.22,height:.76,area:.1672};
+  const plan = getSmartFramePlan(1920,1080,1920,1080,edgeSubject);
+  assert.equal(plan.mode,"crop");
+  assert.equal(plan.crop.x,0);
+});
+
 test("cover backdrop reaches all target edges without changing source aspect ratio", () => {
   for (const [sw,sh,tw,th] of [[1920,1080,1080,1920],[1080,1920,1920,1080],[1280,720,1280,720]]) {
     const rect = getCoverRect(sw,sh,tw,th);
