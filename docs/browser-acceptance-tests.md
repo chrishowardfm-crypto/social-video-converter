@@ -4,7 +4,7 @@ These checks exercise the real media pipeline. Automated tests do not replace re
 
 ## Automated Chromium smoke test
 
-GitHub Actions launches Chromium, creates a short synthetic WebM clip with video and audio, imports it through the file picker, exports an Instagram portrait MP4 using Automatic Smart Frame, loads the output preview, checks exact dimensions and edge coverage, and downloads the result.
+GitHub Actions launches Chromium, creates a short synthetic WebM clip with video and audio, imports it through the file picker, exports an Instagram portrait MP4 using Professional Smart Frame, loads the output preview, checks exact dimensions and edge coverage, and downloads the result.
 
 This validates one Chromium conversion path. It does not prove compatibility with every source codec, iOS device, Safari/Firefox version, audio layout, rotated MOV, large-file save path, or every subject-tracking scenario.
 
