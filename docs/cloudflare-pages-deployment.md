@@ -14,10 +14,11 @@ Reframe is a static browser application. Cloudflare Pages can serve it directly;
 2. Choose **Create application** then **Pages** then **Connect to Git**.
 3. Authorize GitHub access and select `chrishowardfm-crypto/social-video-converter`.
 4. Select the production branch (normally `main`). Do not select the feature branch as production unless you intentionally want an unmerged preview.
-5. Set the framework preset to **None**.
-6. Leave the build command empty. If the dashboard requires a value, use no build command rather than `npm run build`.
-7. Set the build output directory to `/` (the repository root).
-8. Save and deploy.
+5. In **Settings → Build → Branch control**, set **Production branch** to `main` and keep automatic production deployments enabled. Changing this setting does not itself promote an already-created preview; push a new commit to `main` to create a fresh production deployment.
+6. Set the framework preset to **None**.
+7. Leave the build command empty. If the dashboard requires a value, use no build command rather than `npm run build`.
+8. Set the build output directory to `/` (the repository root).
+9. Save and deploy.
 
 Cloudflare Pages should publish the static files directly. The repository's `_headers` file adds basic browser security headers and conservative cache settings. It deliberately does not enable cross-origin isolation headers because third-party model/runtime assets and browser codec behavior still need real-browser verification.
 
