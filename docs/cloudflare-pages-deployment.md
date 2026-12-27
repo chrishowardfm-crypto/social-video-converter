@@ -40,7 +40,7 @@ In the Cloudflare Pages project, open **Custom domains**, add a domain you contr
 ## Deployment notes
 
 - Cloudflare Pages hosts the app; conversion runs on each visitor's device.
-- No Cloudflare Worker, Pages Function, secrets, or server-side video storage is required for this design.
+- The free local converter needs no secrets or server-side video storage. Optional AI Background Expansion uses Pages Functions and requires the encrypted `FAL_KEY` secret; follow [the AI setup guide](./ai-background-expansion.md).
 - The File System Access API path requires a secure context and supported browser. Browsers without it use the in-memory fallback.
 - A successful Pages deployment proves that static files are hosted; it does not prove that every input codec or browser export path works.
 - Deploy from `main`; the application code is now merged there. A Git-connected Cloudflare Pages project should build and publish the new `main` revision automatically. Verify the deployment in the Cloudflare dashboard and open the generated `*.pages.dev` URL before announcing the site as live. Keep feature previews separate from production.
