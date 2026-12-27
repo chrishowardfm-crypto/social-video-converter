@@ -17,7 +17,7 @@ const MAX_QUEUE = Number(process.env.AI_MAX_QUEUE || 4);
 const JOB_TTL_MS = Number(process.env.AI_JOB_TTL_MS || 2 * 60 * 60 * 1000);
 const ALLOWED_ORIGIN = process.env.AI_ALLOWED_ORIGIN || "";
 const ACCESS_TOKEN = process.env.AI_ACCESS_TOKEN || "";
-const COMFY_URL = (process.env.COMFYUI_URL || "http://127.0.0.1:8188").replace(/\\/+$/, "");
+const COMFY_URL = (process.env.COMFYUI_URL || "http://127.0.0.1:8188").replace(/\/+$/, "");
 const WORKFLOW_PATH = process.env.AI_WORKFLOW_PATH || "";
 const VIDEO_NODE = process.env.AI_VIDEO_NODE_ID || "5060";
 const VIDEO_FIELD = process.env.AI_VIDEO_FIELD || "video";
@@ -50,7 +50,7 @@ function cors(req, res) {
 }
 function authorized(req) {
   if (!ACCESS_TOKEN) return false;
-  const supplied = String(req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
+  const supplied = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
   return supplied.length === ACCESS_TOKEN.length && Buffer.from(supplied).equals(Buffer.from(ACCESS_TOKEN));
 }
 function rateLimited(req) {
@@ -65,7 +65,7 @@ function rateLimited(req) {
 }
 function safeName(value) {
   const name = path.basename(String(value || "source.mp4")).replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 100);
-  return /\\.(mp4|mov|webm|m4v|mkv)$/i.test(name) ? name : "source.mp4";
+  return /\.(mp4|mov|webm|m4v|mkv)$/i.test(name) ? name : "source.mp4";
 }
 function gcd(a, b) { return b ? gcd(b, a % b) : a; }
 function ratioParts(width, height) {
@@ -133,7 +133,7 @@ async function waitForOutput(job, promptId) {
         const visit = value => {
           if (!value || typeof value !== "object") return;
           if (Array.isArray(value)) return value.forEach(visit);
-          if (typeof value.filename === "string" && /\\.(mp4|mov|webm|m4v)$/i.test(value.filename)) files.push(value);
+          if (typeof value.filename === "string" && /\.(mp4|mov|webm|m4v)$/i.test(value.filename)) files.push(value);
           Object.values(value).forEach(visit);
         };
         visit(output);
@@ -257,7 +257,7 @@ async function createJob(req, res) {
   }
 }
 function handleJobRoute(req, res, pathname) {
-  const match = pathname.match(/^\\/api\\/ai-jobs\\/([a-f0-9-]+)(?:\\/(result))?$/i);
+  const match = pathname.match(/^\/api\/ai-jobs\/([a-f0-9-]+)(?:\/(result))?$/i);
   if (!match) return false;
   const job = jobs.get(match[1]);
   if (!job) { json(res, 404, { error: "This AI job has expired or does not exist." }); return true; }
