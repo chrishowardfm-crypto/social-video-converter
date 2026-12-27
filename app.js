@@ -1121,6 +1121,10 @@ function cancelConversion() {
   state.worker = null;
   if (state.apiRequest) state.apiRequest.abort();
   state.apiRequest = null;
+  if (state.aiJobId && AI_BASE) {
+    fetch(AI_BASE + "/api/ai-jobs/" + encodeURIComponent(state.aiJobId), { method: "DELETE" }).catch(() => {});
+    state.aiJobId = null;
+  }
   if (state.rafId) cancelAnimationFrame(state.rafId);
   if (state.recorder?.state === "recording") state.recorder.stop();
   cleanupSource();
