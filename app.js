@@ -18,7 +18,7 @@ const state = {
   audioSource: null,
   audioDestination: null,
   apiRequest: null,
-  framingMode: "smart-fit",
+  framingMode: "smart-fill",
   subjectTrack: [],
   analysisWorker: null,
   cancelAnalysisWorker: null,
@@ -422,7 +422,7 @@ async function analyzeMainSubject(jobId) {
   elements.convertButton.disabled = true;
   elements.progressLabel.textContent = "Finding your subject";
   elements.progressSubtext.textContent = "On-device pose and face tracking is locating safe crop boundaries.";
-  const worker = new Worker("./analysis-worker.js?v=4", { type: "module" });
+  const worker = new Worker("./analysis-worker.js?v=5", { type: "module" });
   state.analysisWorker = worker;
   let rejectPending = null;
   let settled = false;
@@ -460,7 +460,8 @@ async function analyzeMainSubject(jobId) {
     await waitForMessage("ready");
     if (state.cancelled || jobId !== state.jobId) throw new Error("Subject analysis cancelled");
     const previousTime = video.currentTime;
-    const count = Math.min(8, Math.max(2, Math.ceil(duration / 20)));
+    // Sample at roughly 1.5-second intervals (up to 60 samples) so subject motion is tracked throughout the clip, not just at a handful of distant timestamps.
+    const count = Math.min(60, Math.max(2, Math.ceil(duration / 1.5)));
     const points = [];
     try {
       for (let index = 0; index <= count; index++) {
@@ -830,7 +831,7 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
   }
 
   return await new Promise((resolve, reject) => {
-    const worker = new Worker("./video-worker.js?v=6", { type: "module" });
+    const worker = new Worker("./video-worker.js?v=7", { type: "module" });
     state.worker = worker;
 
     let settled = false;

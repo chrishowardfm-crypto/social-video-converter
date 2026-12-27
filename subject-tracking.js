@@ -54,7 +54,11 @@ export function getSmartFillCrop(sourceWidth, sourceHeight, targetWidth, targetH
   if (!subject || ![subject.left,subject.top,subject.right,subject.bottom].every(Number.isFinite))
     return { mode:"contain", reason:"no-subject-detection" };
   const bw=(subject.right-subject.left)*sourceWidth, bh=(subject.bottom-subject.top)*sourceHeight;
-  const px=Math.max(bw*0.12,sourceWidth*0.015), py=Math.max(bh*0.10,sourceHeight*0.018);
+  // Keep a modest safety margin. The previous 10–12% padding rejected almost every full-body
+  // subject in a portrait-to-portrait crop, forcing the export into the unchanged full-frame fit.
+  // A small margin lets the crop fill when the detected person genuinely fits, while the
+  // explicit bounds check below still prevents cutting off detected landmarks.
+  const px=Math.max(bw*0.035,sourceWidth*0.005), py=Math.max(bh*0.025,sourceHeight*0.005);
   if (bw+2*px>cropWidth || bh+2*py>cropHeight)
     return { mode:"contain", reason:"subject-does-not-fit-safely" };
   const cx=(subject.left+subject.right)*sourceWidth/2, cy=(subject.top+subject.bottom)*sourceHeight/2;

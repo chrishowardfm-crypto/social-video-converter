@@ -48,3 +48,11 @@ test("contain geometry preserves source ratio without exceeding output dimension
   assert.ok(rect.width<=1080&&rect.height<=1920);
   assert.ok(Math.abs(rect.width/rect.height-16/9)<1e-9);
 });
+
+test("smart crop fills portrait output for a full-body subject when the detected body fits",()=>{
+  const subject={left:.38,right:.62,top:.08,bottom:.94,x:.5,y:.51};
+  const crop=getSmartFillCrop(1920,1080,1080,1920,subject);
+  assert.equal(crop.mode,"crop");
+  assert.ok(crop.x>=0&&crop.x+crop.width<=1920);
+  assert.ok(crop.y>=0&&crop.y+crop.height<=1080);
+});
