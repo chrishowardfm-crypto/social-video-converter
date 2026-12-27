@@ -3,7 +3,7 @@ export default {
     const origin = request.headers.get("Origin") || "";
     const allowed = (env.APP_ORIGIN || "").split(",").map(v => v.trim()).filter(Boolean);
     const url = new URL(request.url);
-    const validPath = url.pathname === "/api/ai-jobs" || /^\\/api\\/ai-jobs\\/[a-f0-9-]+(?:\\/result)?$/i.test(url.pathname);
+    const validPath = url.pathname === "/api/ai-jobs" || /^\/api\/ai-jobs\/[a-f0-9-]+(?:\/result)?$/i.test(url.pathname);
     if (!validPath) return new Response("Not found", { status: 404 });
     if (request.method === "OPTIONS") {
       if (allowed.length && !allowed.includes(origin)) return new Response("Origin not allowed", { status: 403 });
@@ -30,7 +30,7 @@ export default {
     }
     headers.set("Authorization", "Bearer " + env.AI_WORKER_TOKEN);
     headers.set("Origin", env.APP_ORIGIN || origin);
-    const upstream = await fetch(env.AI_WORKER_URL.replace(/\\/+$/, "") + url.pathname, {
+    const upstream = await fetch(env.AI_WORKER_URL.replace(/\/+$/, "") + url.pathname, {
       method: request.method,
       headers,
       body: request.method === "POST" ? request.body : undefined
