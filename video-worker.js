@@ -1,5 +1,5 @@
 import * as mediaModule from "https://esm.sh/mediabunny@1.66.8";
-import { getAiFitScale, getSmartFillCrop } from "./subject-tracking.js";
+import { getAiFitScale, getSmartFillCrop } from "./subject-tracking.js?v=2";
 
 let activeJob = null;
 let activeConversion = null;
