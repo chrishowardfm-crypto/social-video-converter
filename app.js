@@ -1146,6 +1146,11 @@ function resetAll() {
 }
 
 function setupEvents() {
+  const aiOption = elements.framingSelect.querySelector('[value="ai-outpaint"]');
+  if (aiOption) {
+    aiOption.disabled = !AI_BASE;
+    aiOption.textContent = AI_BASE ? "AI Background Fill · self-hosted GPU" : "AI Background Fill · GPU setup required";
+  }
   elements.browseButton.addEventListener("click", (event) => {
     event.stopPropagation();
     elements.fileInput.click();
