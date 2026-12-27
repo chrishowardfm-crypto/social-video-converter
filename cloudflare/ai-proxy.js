@@ -30,6 +30,8 @@ export default {
     }
     headers.set("Authorization", "Bearer " + env.AI_WORKER_TOKEN);
     headers.set("Origin", env.APP_ORIGIN || origin);
+    const clientIp = request.headers.get("CF-Connecting-IP");
+    if (clientIp) headers.set("X-Forwarded-For", clientIp);
     const upstream = await fetch(env.AI_WORKER_URL.replace(/\/+$/, "") + url.pathname, {
       method: request.method,
       headers,
