@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { selectSubjectCandidate, smoothSubjectTrack } from "../subject-tracking.js";
+import { selectSubjectCandidate, smoothSubjectTrack, getAiFitScale } from "../subject-tracking.js";
 
 test("initial subject selection prefers the largest detected face", () => {
   const small = { x: 0.2, y: 0.5, area: 0.01 };
@@ -29,4 +29,15 @@ test("smoothing returns a new track and reduces abrupt position changes", () => 
   assert.deepEqual(original[1], { time: 1, x: 0.8, y: 0.8 });
   assert.ok(result[1].x < 0.8 && result[1].x > 0.2);
   assert.ok(result[1].y < 0.8 && result[1].y > 0.2);
+});
+
+
+test("AI fit reduces the whole-frame scale for a prominent detected face", () => {
+  const scale = getAiFitScale({ width: 0.42, height: 0.62 }, 1920, 1080, 1080, 1920);
+  assert.ok(scale >= 0.42 && scale < 0.92);
+});
+
+test("AI fit uses a gentle margin when no face is detected", () => {
+  assert.equal(getAiFitScale(null, 1920, 1080, 1080, 1920), 0.92);
+  assert.equal(getAiFitScale(null, 1080, 1920, 1920, 1080), 0.92);
 });

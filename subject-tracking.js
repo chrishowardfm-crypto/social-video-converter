@@ -22,3 +22,16 @@ export function smoothSubjectTrack(points) {
   }
   return smoothed;
 }
+
+
+export function getAiFitScale(subject, sourceWidth, sourceHeight, targetWidth, targetHeight) {
+  const containScale = Math.min(targetWidth / sourceWidth, targetHeight / sourceHeight);
+  let scale = 0.92;
+  if (subject && Number.isFinite(subject.width) && Number.isFinite(subject.height)) {
+    const faceWidth = subject.width * sourceWidth * containScale;
+    const faceHeight = subject.height * sourceHeight * containScale;
+    if (faceWidth > 0) scale = Math.min(scale, (targetWidth * 0.24) / faceWidth);
+    if (faceHeight > 0) scale = Math.min(scale, (targetHeight * 0.24) / faceHeight);
+  }
+  return Math.max(0.42, Math.min(1, scale));
+}

@@ -53,7 +53,11 @@ self.onmessage = async (event) => {
     const previous = lastPoint;
     const best = selectSubjectCandidate(candidates, previous);
     if (best) lastPoint = { x: best.x, y: best.y };
-    self.postMessage({ type: "frame-result", index, point: best ? lastPoint : null });
+    self.postMessage({
+      type: "frame-result",
+      index,
+      point: best ? { ...lastPoint, width: best.width / bitmap.width, height: best.height / bitmap.height } : null
+    });
   } catch (error) {
     self.postMessage({ type: "error", message: error?.message || "AI face detection failed on a video frame." });
   } finally {
