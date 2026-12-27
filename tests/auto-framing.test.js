@@ -1,36 +1,84 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getAutoFramePlan } from "../auto-framing.js";
+import {
+  getSmartFramePlan, getContainRect, getCoverRect, interpolateSubject,
+  smoothSubjectTrack, selectSubjectCandidate, poseToSubjectCandidate,
+  faceToSubjectCandidate
+} from "../smart-frame-engine.js";
 
-const personFits = { left: 0.42, right: 0.58, top: 0.08, bottom: 0.72, x: 0.5, y: 0.4 };
-const tallPerson = { left: 0.35, right: 0.65, top: 0.02, bottom: 0.98, x: 0.5, y: 0.5 };
+const subject = { left: 0.42, right: 0.58, top: 0.08, bottom: 0.72, x: 0.5, y: 0.4, width: 0.16, height: 0.64, area: 0.1024 };
+const tallSubject = { left: 0.35, right: 0.65, top: 0.02, bottom: 0.98, x: 0.5, y: 0.5, width: 0.3, height: 0.96, area: 0.288 };
 
-test("automatic framing selects a safe subject crop when the person fits", () => {
-  const plan = getAutoFramePlan(1920, 1080, 1080, 1920, personFits);
+test("destination ratio gets a source-bounded crop that keeps the detected subject safe", () => {
+  const plan = getSmartFramePlan(1920, 1080, 1080, 1920, subject);
   assert.equal(plan.mode, "crop");
   assert.ok(plan.crop.x >= 0 && plan.crop.y >= 0);
   assert.ok(plan.crop.x + plan.crop.width <= 1920);
   assert.ok(plan.crop.y + plan.crop.height <= 1080);
+  assert.ok(plan.crop.width / plan.crop.height < 1);
 });
 
-test("automatic framing preserves the complete frame when a crop would cut off a person", () => {
-  const plan = getAutoFramePlan(1080, 1920, 1920, 1080, tallPerson);
+test("unsafe subject crop preserves the complete undistorted source", () => {
+  const plan = getSmartFramePlan(1080, 1920, 1920, 1080, tallSubject);
   assert.equal(plan.mode, "contain");
+  assert.equal(plan.reason, "subject-exceeds-crop-window");
   assert.ok(plan.fit.width <= 1920 && plan.fit.height <= 1080);
   assert.ok(Math.abs(plan.fit.width / plan.fit.height - 1080 / 1920) < 1e-9);
 });
 
-test("automatic framing preserves full source when no subject is detected", () => {
-  const plan = getAutoFramePlan(1920, 1080, 1080, 1920, null);
-  assert.equal(plan.mode, "contain");
-  assert.equal(plan.reason, "no-subject-detection");
+test("missing or invalid detection never produces an arbitrary crop", () => {
+  assert.equal(getSmartFramePlan(1920,1080,1080,1920,null).mode, "contain");
+  assert.equal(getSmartFramePlan(1920,1080,1080,1920,{left:0.8,right:0.2,top:0,bottom:1}).mode, "contain");
 });
 
-test("cover background always reaches every destination edge without stretching", () => {
-  for (const [sw, sh, tw, th] of [[1920,1080,1080,1920],[1080,1920,1920,1080],[1280,720,1280,720]]) {
-    const plan = getAutoFramePlan(sw,sh,tw,th,null);
-    assert.ok(plan.backdrop.width >= tw - 0.01);
-    assert.ok(plan.backdrop.height >= th - 0.01);
-    assert.ok(Math.abs(plan.backdrop.width / plan.backdrop.height - sw / sh) < 1e-9);
+test("cover backdrop reaches all target edges without changing source aspect ratio", () => {
+  for (const [sw,sh,tw,th] of [[1920,1080,1080,1920],[1080,1920,1920,1080],[1280,720,1280,720]]) {
+    const rect = getCoverRect(sw,sh,tw,th);
+    assert.ok(rect.width >= tw - 0.01 && rect.height >= th - 0.01);
+    assert.ok(Math.abs(rect.width / rect.height - sw / sh) < 1e-9);
   }
+});
+
+test("contain geometry preserves source ratio for common social dimensions", () => {
+  for (const [tw,th] of [[1920,1080],[1080,1920],[1080,1080],[1080,1350]]) {
+    const rect = getContainRect(3840,2160,tw,th);
+    assert.ok(rect.width <= tw + 1e-8 && rect.height <= th + 1e-8);
+    assert.ok(Math.abs(rect.width / rect.height - 16/9) < 1e-9);
+  }
+});
+
+test("track interpolation follows motion between detector samples", () => {
+  const track = [
+    {time:0,left:.1,right:.3,top:.1,bottom:.7,x:.2,y:.4,width:.2,height:.6,area:.12},
+    {time:2,left:.5,right:.7,top:.2,bottom:.8,x:.6,y:.5,width:.2,height:.6,area:.12}
+  ];
+  const middle = interpolateSubject(track,1);
+  assert.ok(Math.abs(middle.x-.4)<1e-9);
+  assert.ok(Math.abs(middle.top-.15)<1e-9);
+});
+
+test("track smoothing returns valid, ordered subject bounds", () => {
+  const points = [
+    {time:0,left:.1,right:.3,top:.1,bottom:.7},
+    {time:1,left:.3,right:.5,top:.2,bottom:.8},
+    {time:2,left:.2,right:.4,top:.1,bottom:.7}
+  ];
+  const smoothed = smoothSubjectTrack(points);
+  assert.equal(smoothed.length,3);
+  for (const p of smoothed) assert.ok(p.right>p.left && p.bottom>p.top);
+});
+
+test("candidate selection favors continuity rather than a distant detection", () => {
+  const prior = {x:.2,y:.5};
+  const selected = selectSubjectCandidate([
+    {x:.22,y:.5,left:.1,right:.34,top:.1,bottom:.9,area:.19},
+    {x:.82,y:.5,left:.7,right:.94,top:.1,bottom:.9,area:.19}
+  ],prior);
+  assert.ok(selected.x < .3);
+});
+
+test("pose and face detectors normalize into valid subject bounds", () => {
+  const landmarks = Array.from({length:33},(_,i)=>({x:.45+(i%3)*.04,y:.1+(i%7)*.1,visibility:.9}));
+  assert.ok(poseToSubjectCandidate(landmarks));
+  assert.ok(faceToSubjectCandidate({originX:400,originY:100,width:100,height:100},1000,1000));
 });
