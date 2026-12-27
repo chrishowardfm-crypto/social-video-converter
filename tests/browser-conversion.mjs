@@ -74,7 +74,6 @@ try {
 
   await page.locator('[data-platform="instagram"]').click();
   await page.waitForFunction(() => !document.querySelector("#format-section").classList.contains("hidden"), undefined, { timeout: 10000 });
-  await page.locator("#framing-select").selectOption("smart-fill");
   await page.locator("#convert-button").click();
 
   await page.waitForFunction(() => {
@@ -100,7 +99,7 @@ try {
   if (!result.width || !result.height || !Number.isFinite(result.duration) || result.duration <= 0) {
     throw new Error("The exported MP4 did not load as a playable video: " + JSON.stringify(result));
   }
-  // Smart framing must fill the full output canvas when no person is detected.
+  // Automatic framing must fill the full output canvas when no person is detected.
   await page.locator("#result-preview").evaluate(async video => {
     video.currentTime = 0.15;
     await new Promise(resolve => video.addEventListener("seeked", resolve, { once: true }));
