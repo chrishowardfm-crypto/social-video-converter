@@ -77,9 +77,9 @@
           <div class="options-row options-row-three">
             <label class="option-field"><span>Resolution</span><select id="resolution-select" aria-label="Output resolution"></select></label>
             <label class="option-field"><span>Output</span><select id="codec-select" aria-label="Output format"></select></label>
-            <label class="option-field"><span>Framing</span><select id="framing-select" aria-label="Video framing mode"><option value="smart-fit" selected>AI Fit · natural size</option><option value="smart-fill">Smart Fill · crop</option><option value="proportional">Proportional</option></select></label>
+            <label class="option-field"><span>Framing</span><select id="framing-select" aria-label="Video framing mode"><option value="smart-fill" selected>AI Full Frame · fill screen</option><option value="smart-fit">Full Frame · blurred fill</option><option value="proportional">Proportional · no crop</option></select></label>
           </div>
-          <div class="framing-note"><span class="sparkle">✳</span><span><strong>AI Fit · keep subjects natural.</strong> AI checks face size, scales the complete source frame down with breathing room, and uses a soft background to fill unused space.</span></div>
+          <div class="framing-note"><span class="sparkle">✳</span><span><strong>AI Full Frame · recommended.</strong> Fills the entire selected screen and follows the detected face. Some edges of a wide video must be cropped to fit a tall frame.</span></div>
           <button id="convert-button" class="convert-button" type="button" disabled>
             <span>Make my video</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
           </button>
