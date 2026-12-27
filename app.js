@@ -2,7 +2,6 @@ import { PLATFORMS, getFormatDimensions } from "./platforms.js";
 import { selectSubjectCandidate, smoothSubjectTrack } from "./subject-tracking.js?v=5";
 import { drawAutoFrame } from "./auto-framing.js?v=1";
 
-const API_BASE = (document.querySelector('meta[name="reframe-api-base"]')?.content || "").trim().replace(/\/+$/, "");
 
 const MAX_FILE_BYTES = 100 * 1024 * 1024;
 const ALLOWED_EXTENSIONS = /\.(mp4|mov|webm|m4v|mkv|ogv|ogg)(?:$|[?#])/i;
@@ -714,88 +713,6 @@ function resetProcessingUI() {
   state.rafId = null;
 }
 
-async function convertWithBackend(platform, format, width, height) {
-  state.cancelled = false;
-  elements.convertButton.disabled = true;
-  elements.formatSection.classList.add("hidden");
-  elements.resultSection.classList.add("hidden");
-  elements.progressSection.classList.remove("hidden");
-  elements.progressLabel.textContent = "Uploading your video";
-  elements.progressSubtext.textContent = "Sending the source to the fast FFmpeg converter";
-  elements.progressFill.style.width = "0%";
-  elements.progressTime.textContent = "Preparing…";
-
-  const xhr = new XMLHttpRequest();
-  state.apiRequest = xhr;
-  xhr.open("POST", API_BASE + "/api/convert?width=" + width + "&height=" + height + "&fps=30");
-  xhr.responseType = "blob";
-  xhr.timeout = 15 * 60 * 1000;
-  xhr.setRequestHeader("Content-Type", state.file.type || "application/octet-stream");
-  xhr.setRequestHeader("X-File-Name", (state.file.name || "source.mp4").replace(/[^a-zA-Z0-9._-]/g, "_"));
-  xhr.upload.onprogress = (event) => {
-    if (!event.lengthComputable) return;
-    const percent = Math.min(35, Math.round((event.loaded / event.total) * 35));
-    elements.progressFill.style.width = percent + "%";
-    elements.progressTime.textContent = Math.round((event.loaded / event.total) * 100) + "% uploaded";
-    if (event.loaded >= event.total) {
-      elements.progressLabel.textContent = "Converting at high speed";
-      elements.progressSubtext.textContent = "Native FFmpeg encoding is running on the conversion server";
-    }
-  };
-  xhr.onprogress = () => {
-    if (xhr.readyState === XMLHttpRequest.LOADING) {
-      elements.progressLabel.textContent = "Finishing your MP4";
-      elements.progressSubtext.textContent = "Receiving the converted video";
-      elements.progressFill.style.width = "85%";
-    }
-  };
-  xhr.onload = async () => {
-    state.apiRequest = null;
-    if (state.cancelled) return resetProcessingUI();
-    if (xhr.status < 200 || xhr.status >= 300) {
-      let message = "The server could not convert this video.";
-      try { message = (await xhr.response.text()).slice(0, 1000); const parsed = JSON.parse(message); message = parsed.error || message; } catch {}
-      showError(message);
-      resetProcessingUI();
-      return;
-    }
-    const blob = new Blob([xhr.response], { type: xhr.response.type || "video/mp4" });
-    if (!blob.size) {
-      showError("The conversion server returned an empty video.");
-      resetProcessingUI();
-      return;
-    }
-    clearOutput();
-    state.outputUrl = URL.createObjectURL(blob);
-    elements.resultPreview.src = state.outputUrl;
-    elements.resultSize.textContent = formatBytes(blob.size);
-    elements.resultDimensions.textContent = width + " × " + height + " · " + format.ratio;
-    elements.resultFormat.textContent = "MP4 · H.264";
-    elements.resultSummary.textContent = platform.name + " · " + format.name;
-    elements.downloadButton.href = state.outputUrl;
-    elements.downloadButton.download = safeFilename(state.file.name) + "-" + platform.id + "-" + format.id + ".mp4";
-    elements.progressFill.style.width = "100%";
-    elements.progressSection.classList.add("hidden");
-    elements.resultSection.classList.remove("hidden");
-    resetProcessingUI();
-  };
-  xhr.onerror = () => {
-    state.apiRequest = null;
-    if (!state.cancelled) showError("Could not reach the conversion server. Check the service URL and its availability, or clear the API URL setting to use browser-only conversion.");
-    resetProcessingUI();
-  };
-  xhr.ontimeout = () => {
-    state.apiRequest = null;
-    if (!state.cancelled) showError("The server conversion timed out. Try a shorter video or lower resolution.");
-    resetProcessingUI();
-  };
-  xhr.onabort = () => {
-    state.apiRequest = null;
-    resetProcessingUI();
-  };
-  xhr.send(state.file);
-}
-
 async function convertWithMediabunny(platform, format, width, height, jobId) {
   elements.convertButton.disabled = true;
   elements.formatSection.classList.add("hidden");
@@ -939,7 +856,6 @@ async function convertVideo() {
     showError("That output size is too large for this converter. Choose a lower resolution.");
     return;
   }
-  if (API_BASE) return convertWithBackend(platform, format, width, height);
   abortDiskOutput();
   if (state.file.size >= 40 * 1024 * 1024 && typeof window.showSaveFilePicker === "function" && typeof WritableStream === "function") {
     try {
@@ -1078,19 +994,3 @@ function setupEvents() {
 renderPlatforms();
 setCodecOptions();
 setupEvents();
-if (API_BASE) {
-  const note = $(".topbar-note");
-  if (note) note.textContent = "Fast server conversion enabled";
-  const intro = $(".intro > p");
-  if (intro) intro.textContent = "Resize your video for social platforms. Files are sent to the configured FFmpeg service for faster conversion.";
-  const footnote = $(".button-footnote");
-  if (footnote) footnote.textContent = "Your video is temporarily processed by the configured conversion server.";
-  const trustNote = $(".trust-row span:last-child");
-  if (trustNote) trustNote.lastChild.textContent = " Server processing";
-  const privacyCopy = $("#privacy-dialog");
-  if (privacyCopy) {
-    const paragraphs = privacyCopy.querySelectorAll("p");
-    if (paragraphs[0]) paragraphs[0].textContent = "When the fast conversion service is configured, your video is sent over HTTPS to that service for processing. Temporary server files are deleted after the request finishes.";
-    if (paragraphs[1]) paragraphs[1].textContent = "The service uses native FFmpeg encoding for faster exports. Conversion speed depends on the server CPU, video length, resolution and current load.";
-  }
-}
