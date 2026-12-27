@@ -5,6 +5,6 @@
   "scripts": {
     "test": "npm run check && node --test",
     "start:backend": "node backend/server.mjs",
-    "check": "node --check app.js && node --check video-worker.js && node --check analysis-worker.js && node --check smart-frame-engine.js"
+    "check": "node --check app.js && node --check video-worker.js && node --check analysis-worker.js && node --check smart-frame-engine.js && node --check backend/server.mjs && node --check backend/ai-worker.mjs && node --check cloudflare/ai-proxy.js"
   }
 }
