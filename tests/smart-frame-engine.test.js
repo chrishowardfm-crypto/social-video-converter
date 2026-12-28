@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  getSmartFramePlan, getContainRect, getCoverRect, interpolateSubject,
+  getSmartFramePlan, getContainRect, getCoverRect, drawAdvancedFitFrame, interpolateSubject,
   smoothSubjectTrack, selectSubjectCandidate, poseToSubjectCandidate,
   faceToSubjectCandidate
 } from "../smart-frame-engine.js";
@@ -9,16 +9,24 @@ import {
 const subject = { left: 0.42, right: 0.58, top: 0.08, bottom: 0.72, x: 0.5, y: 0.4, width: 0.16, height: 0.64, area: 0.1024 };
 const tallSubject = { left: 0.35, right: 0.65, top: 0.02, bottom: 0.98, x: 0.5, y: 0.5, width: 0.3, height: 0.96, area: 0.288 };
 
-test("advanced fit preserves the full source frame and positions the subject in available canvas space", () => {
+test("advanced AI fit draws the complete source proportionally and keeps it inside the selected frame", () => {
+  const calls = [];
+  const context = {
+    filter: "none",
+    save() {}, restore() {}, clearRect() {}, fillRect() {}
+  };
   const sourceWidth = 1920, sourceHeight = 1080, targetWidth = 1080, targetHeight = 1920;
-  const fit = getContainRect(sourceWidth, sourceHeight, targetWidth, targetHeight);
-  const subject = { x: 0.72, y: 0.65 };
-  const spareY = targetHeight - fit.height;
-  const y = Math.max(0, Math.min(spareY, targetHeight / 2 - subject.y * fit.height));
-  assert.ok(fit.width <= targetWidth && fit.height <= targetHeight);
-  assert.ok(Math.abs(fit.width / fit.height - sourceWidth / sourceHeight) < 1e-9);
-  assert.ok(y >= 0 && y + fit.height <= targetHeight);
-  assert.ok(Math.abs((y + subject.y * fit.height) - targetHeight / 2) < 1e-9);
+  const result = drawAdvancedFitFrame(context, sourceWidth, sourceHeight, targetWidth, targetHeight,
+    { x: 0.72, y: 0.65 },
+    (...args) => calls.push(args));
+  const foreground = calls.at(-1);
+  const [, sx, sy, sw, sh, dx, dy, dw, dh] = foreground;
+  assert.deepEqual([sx, sy, sw, sh], [0, 0, sourceWidth, sourceHeight]);
+  assert.ok(dw <= targetWidth && dh <= targetHeight);
+  assert.ok(dx >= 0 && dy >= 0 && dx + dw <= targetWidth && dy + dh <= targetHeight);
+  assert.ok(Math.abs(dw / dh - sourceWidth / sourceHeight) < 1e-9);
+  assert.equal(result.mode, "advanced-fit");
+  assert.equal(result.subjectAware, true);
 });
 
 test("16:9 output fits portrait source proportionally without enlarging or cropping it", () => {
