@@ -40,6 +40,7 @@ const elements = {
   urlForm: $("#url-form"),
   urlInput: $("#video-url"),
   importButton: $("#import-button"),
+  importStatus: $("#import-status"),
   videoDetails: $("#video-details"),
   sourcePreview: $("#source-preview"),
   sourceName: $("#source-name"),
@@ -325,6 +326,7 @@ async function importDirectUrl(rawUrl) {
 
   elements.importButton.disabled = true;
   elements.importButton.setAttribute("aria-label", "Importing public video");
+  elements.importStatus.textContent = "Checking the public page for an openly accessible video…";
   elements.importButton.title = "Checking the public page for a video file…";
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 90_000);
@@ -345,6 +347,7 @@ async function importDirectUrl(rawUrl) {
       } catch {}
       throw new Error(message);
     }
+    elements.importStatus.textContent = "Video found. Receiving the file…";
     const responseType = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
     if (!responseType?.startsWith("video/") && responseType !== "application/octet-stream") {
       throw new Error("The page did not expose a supported downloadable video. It may require login or block public media access.");
@@ -373,7 +376,9 @@ async function importDirectUrl(rawUrl) {
     const file = new File(chunks, fileName, { type: responseType });
     await loadFile(file);
     elements.urlInput.value = "";
+    elements.importStatus.textContent = "Video imported. Choose a platform and output format below.";
   } catch (error) {
+    elements.importStatus.textContent = "";
     if (error.name === "AbortError") {
       showError("The page took too long to provide its video. Try another public link or upload the original file.");
     } else {
