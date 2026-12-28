@@ -153,8 +153,11 @@ function mediaResponse(upstream, filename) {
 
 export async function onRequestGet({ request }) {
   const requestUrl = new URL(request.url);
+  const origin = request.headers.get("origin");
+  if (origin && origin !== requestUrl.origin) return jsonError("Cross-site requests are not allowed.", 403);
   const raw = requestUrl.searchParams.get("url");
   if (!raw) return jsonError("Paste a public video or post URL first.");
+  if (raw.length > 4096) return jsonError("That link is too long to import.");
   let pageUrl;
   try { pageUrl = validateUrl(raw); }
   catch (error) { return jsonError(error.message); }
@@ -167,15 +170,16 @@ export async function onRequestGet({ request }) {
   try {
     const pageResponse = await fetchPublic(pageUrl, "video/*,text/html,application/xhtml+xml;q=0.9,*/*;q=0.5");
     if (!pageResponse.ok) return jsonError("The public page returned HTTP " + pageResponse.status + ".", 422);
+    const finalPageUrl = validateUrl(pageResponse.url || pageUrl.href);
     const pageType = (pageResponse.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-    const direct = mediaResponse(pageResponse, pageUrl.pathname.split("/").pop());
+    const direct = mediaResponse(pageResponse, finalPageUrl.pathname.split("/").pop());
     if (direct) return direct;
     if (pageType && pageType !== "text/html" && pageType !== "application/xhtml+xml") {
       return jsonError("That link did not return a supported video file or a readable public web page.", 422);
     }
 
     const html = await readLimitedText(pageResponse, MAX_PAGE_BYTES);
-    const candidates = extractMediaCandidates(html, pageUrl);
+    const candidates = extractMediaCandidates(html, finalPageUrl);
     if (!candidates.length) {
       return jsonError("No openly downloadable video file was found on that page. The post may require login, use protected streaming, or hide its media URL.", 422);
     }
