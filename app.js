@@ -2,7 +2,7 @@ import { PLATFORMS, getFormatDimensions } from "./platforms.js";
 import { smoothSubjectTrack, interpolateSubject, drawSmartFrame } from "./smart-frame-engine.js?v=4";
 
 
-const MAX_FILE_BYTES = 100 * 1024 * 1024;
+const MAX_FILE_BYTES = 500 * 1024 * 1024;
 const ALLOWED_EXTENSIONS = /\.(mp4|mov|webm|m4v|mkv|ogv|ogg)(?:$|[?#])/i;
 const state = {
   file: null,
@@ -57,6 +57,7 @@ const elements = {
   cancelButton: $("#cancel-button"),
   resultSection: $("#result-section"),
   resultPreview: $("#result-preview"),
+  resultAudio: $("#result-audio"),
   resultSummary: $("#result-summary"),
   resultSize: $("#result-size"),
   resultDimensions: $("#result-dimensions"),
@@ -143,7 +144,15 @@ function supportedRecorderTypes() {
 }
 
 function setCodecOptions() {
-  elements.codecSelect.innerHTML = '<option value="mp4">MP4 · H.264 (WebCodecs)</option>';
+  elements.codecSelect.innerHTML = [
+    '<option value="mp4-avc">MP4 · H.264</option>',
+    '<option value="mov-avc">MOV · H.264</option>',
+    '<option value="webm-vp9">WebM · VP9</option>',
+    '<option value="webm-av1">WebM · AV1 (if supported)</option>',
+    '<option value="mkv-vp9">MKV · VP9</option>',
+    '<option value="mkv-av1">MKV · AV1 (if supported)</option>',
+    '<option value="wav-audio">WAV · audio extraction</option>'
+  ].join("");
   elements.convertButton.disabled = !state.file || !state.platform;
 }
 
@@ -159,7 +168,7 @@ async function loadFile(file) {
     return;
   }
   if (file.size > MAX_FILE_BYTES) {
-    showError("This file is larger than the 100 MB limit. Try a smaller export or lower the source resolution.");
+    showError("This file is larger than the 500 MB limit. Try a smaller export or lower the source resolution.");
     return; 
   }
   if (!file.size) {
@@ -269,7 +278,7 @@ async function importDirectUrl(rawUrl) {
         throw new Error(detail.error || "The video service could not import that URL.");
       }
       const blob = await response.blob();
-      if (!blob.size || blob.size > MAX_FILE_BYTES) throw new Error("The imported video is empty or larger than the 100 MB limit.");
+      if (!blob.size || blob.size > MAX_FILE_BYTES) throw new Error("The imported video is empty or larger than the 500 MB limit.");
       const disposition = response.headers.get("content-disposition") || "";
       const filenameMatch = disposition.match(/filename="([^"]+)"/i);
       const filename = filenameMatch?.[1] || "imported-video.mp4";
@@ -686,6 +695,7 @@ function clearOutput() {
   state.outputUrl = null;
   elements.resultPreview.removeAttribute("src");
   elements.resultPreview.load();
+  if (elements.resultAudio) { elements.resultAudio.pause(); elements.resultAudio.removeAttribute("src"); elements.resultAudio.load(); }
 }
 
 function resetProcessingUI() {
@@ -713,7 +723,7 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
   }
 
   return await new Promise((resolve, reject) => {
-    const worker = new Worker("./video-worker.js?v=14", { type: "module" });
+    const worker = new Worker("./video-worker.js?v=15", { type: "module" });
     state.worker = worker;
 
     let settled = false;
@@ -742,8 +752,8 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
         elements.progressFill.style.width = percent + "%";
         elements.progressLabel.textContent = "Encoding your video";
         elements.progressSubtext.textContent = state.outputWritable
-          ? "Encoding locally and writing MP4 data directly to your device"
-          : "Resizing, reframing and encoding locally in the background";
+          ? "Encoding locally and streaming output data directly to your device"
+          : "Processing locally in a background worker";
         elements.progressTime.textContent = Math.round(data.progress * 100) + "%";
         return;
       }
@@ -761,14 +771,25 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
           if (state.cancelled || jobId !== state.jobId) throw new Error("Conversion cancelled");
           clearOutput();
           state.outputUrl = URL.createObjectURL(blob);
-          elements.resultPreview.src = state.outputUrl;
-          elements.resultPreview.style.aspectRatio = `${data.width} / ${data.height}`;
+          if (data.audioOnly) {
+            elements.resultPreview.classList.add("hidden");
+            elements.resultAudio.src = state.outputUrl;
+            elements.resultAudio.classList.remove("hidden");
+          } else {
+            elements.resultAudio.pause();
+            elements.resultAudio.removeAttribute("src");
+            elements.resultAudio.classList.add("hidden");
+            elements.resultPreview.classList.remove("hidden");
+            elements.resultPreview.src = state.outputUrl;
+            elements.resultPreview.style.aspectRatio = `${data.width} / ${data.height}`;
+          }
           elements.resultSize.textContent = formatBytes(blob.size || data.size);
-          elements.resultDimensions.textContent = data.width + " × " + data.height + " · " + data.ratio;
-          elements.resultFormat.textContent = "MP4 · H.264";
+          elements.resultDimensions.textContent = data.audioOnly ? "Audio only" : data.width + " × " + data.height + " · " + data.ratio;
+          elements.resultFormat.textContent = data.label || "MP4 · H.264";
           elements.resultSummary.textContent = data.platform + " · " + data.format;
           elements.downloadButton.href = state.outputUrl;
-          elements.downloadButton.download = safeFilename(data.filename) + "-" + platform.id + "-" + format.id + ".mp4";
+          elements.downloadButton.download = safeFilename(data.filename) + "-" + platform.id + "-" + format.id + "." + (data.extension || "mp4");
+          elements.downloadButton.textContent = data.audioOnly ? "Download audio" : "Download video";
           elements.progressFill.style.width = "100%";
           elements.progressSection.classList.add("hidden");
           elements.resultSection.classList.remove("hidden");
@@ -809,6 +830,7 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
       subjectTrack: state.subjectTrack,
       platform: { name: platform.name },
       format: { name: format.name, ratio: format.ratio },
+      outputChoice: elements.codecSelect.value,
       writable: state.outputWritable || null
     };
     try {
@@ -845,10 +867,13 @@ async function convertVideo() {
   abortDiskOutput();
   if (state.file.size >= 40 * 1024 * 1024 && typeof window.showSaveFilePicker === "function" && typeof WritableStream === "function") {
     try {
-      const suggestedName = safeFilename(state.file.name) + "-" + platform.id + "-" + format.id + ".mp4";
+      const outputChoice = elements.codecSelect.value;
+      const outputExtension = outputChoice.startsWith("mov") ? "mov" : outputChoice.startsWith("webm") ? "webm" : outputChoice.startsWith("mkv") ? "mkv" : outputChoice.startsWith("wav") ? "wav" : "mp4";
+      const outputMime = outputExtension === "mov" ? "video/quicktime" : outputExtension === "webm" ? "video/webm" : outputExtension === "mkv" ? "video/x-matroska" : outputExtension === "wav" ? "audio/wav" : "video/mp4";
+      const suggestedName = safeFilename(state.file.name) + "-" + platform.id + "-" + format.id + "." + outputExtension;
       const handle = await window.showSaveFilePicker({
         suggestedName,
-        types: [{ description: "MP4 video", accept: { "video/mp4": [".mp4"] } }]
+        types: [{ description: outputExtension.toUpperCase() + " media", accept: { [outputMime]: ["." + outputExtension] } }]
       });
       const diskStream = await handle.createWritable();
       state.outputFileHandle = handle;

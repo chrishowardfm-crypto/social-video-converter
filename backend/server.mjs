@@ -12,7 +12,7 @@ import { spawn } from "node:child_process";
 
 const pipe = promisify(pipeline);
 const PORT = Number(process.env.PORT || 8080);
-const MAX_BYTES = Number(process.env.REFRAME_MAX_UPLOAD_MB || 100) * 1024 * 1024;
+const MAX_BYTES = Number(process.env.REFRAME_MAX_UPLOAD_MB || 500) * 1024 * 1024;
 const MAX_OUTPUT_PIXELS = Number(process.env.REFRAME_MAX_OUTPUT_PIXELS || 1920 * 1920);
 const MAX_JOB_MS = 15 * 60 * 1000;
 const ALLOWED_ORIGIN = process.env.REFRAME_ALLOWED_ORIGIN || "https://chrishowardfm-crypto.github.io";

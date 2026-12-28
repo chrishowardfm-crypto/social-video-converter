@@ -7,8 +7,8 @@
     <meta name="description" content="Resize videos for social platforms with intelligent, private browser processing." />
     <title>reframe — social video, made simple</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="./styles.css?v=5" />
-    <script type="module" src="./app.js?v=22"></script>
+    <link rel="stylesheet" href="./styles.css?v=6" />
+    <script type="module" src="./app.js?v=23"></script>
   </head>
   <body>
     <header class="topbar">
@@ -42,7 +42,7 @@
             <div class="upload-icon"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 21V5m0 0-6 6m6-6 6 6M6 20v6h20v-6"/></svg></div>
             <div class="drop-title">Drop your video here</div>
             <div class="drop-subtitle">or <button id="browse-button" class="text-button" type="button">browse files</button></div>
-            <div class="drop-meta">MP4, MOV, WebM and more <span>·</span> up to 100 MB</div>
+            <div class="drop-meta">MP4, MOV, WebM and more <span>·</span> up to 500 MB</div>
           </div>
           <div class="url-box">
             <div class="url-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.7 1.7"/><path d="M14 10.5a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 19.2l1.7-1.7"/></svg></div>
@@ -94,6 +94,7 @@
         <div id="result-section" class="result-section hidden" aria-live="polite">
           <div class="result-title"><span class="success-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4L19 7"/></svg></span><div><h2>Your video is ready</h2><p id="result-summary">Made for your next post.</p></div></div>
           <video id="result-preview" controls playsinline></video>
+          <audio id="result-audio" class="hidden" controls></audio>
           <div class="result-meta">
             <div><span>SIZE</span><strong id="result-size">—</strong></div>
             <div><span>FRAME</span><strong id="result-dimensions">—</strong></div>

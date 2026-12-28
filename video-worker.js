@@ -16,7 +16,7 @@ self.onmessage = async (event) => {
   }
   if (message.type !== "convert") return;
 
-  const { jobId, file, width, height, subjectTrack, platform, format, writable } = message;
+  const { jobId, file, width, height, subjectTrack, platform, format, outputChoice = "mp4-avc", writable } = message;
   activeJob = jobId;
   let input = null;
   try {
@@ -29,10 +29,18 @@ self.onmessage = async (event) => {
     const target = writable
       ? new media.StreamTarget(writable, { chunked: true, chunkSize: 4 * 1024 * 1024 })
       : new media.BufferTarget();
-    const output = new media.Output({
-      format: new media.Mp4OutputFormat(),
-      target
-    });
+    const outputDefinitions = {
+      "mp4-avc": { format: new media.Mp4OutputFormat(), codec: "avc", extension: "mp4", mimeType: "video/mp4", label: "MP4 · H.264" },
+      "mov-avc": { format: new media.MovOutputFormat(), codec: "avc", extension: "mov", mimeType: "video/quicktime", label: "MOV · H.264" },
+      "webm-vp9": { format: new media.WebMOutputFormat(), codec: "vp9", extension: "webm", mimeType: "video/webm", label: "WebM · VP9" },
+      "webm-av1": { format: new media.WebMOutputFormat(), codec: "av1", extension: "webm", mimeType: "video/webm", label: "WebM · AV1" },
+      "mkv-vp9": { format: new media.MkvOutputFormat(), codec: "vp9", extension: "mkv", mimeType: "video/x-matroska", label: "MKV · VP9" },
+      "mkv-av1": { format: new media.MkvOutputFormat(), codec: "av1", extension: "mkv", mimeType: "video/x-matroska", label: "MKV · AV1" },
+      "wav-audio": { format: new media.WavOutputFormat(), codec: null, extension: "wav", mimeType: "audio/wav", label: "WAV · PCM audio", audioOnly: true }
+    };
+    const selectedOutput = outputDefinitions[outputChoice];
+    if (!selectedOutput) throw new Error("Choose a supported output format.");
+    const output = new media.Output({ format: selectedOutput.format, target });
     let outputSize = 0;
     if (writable) {
       output.target.onwrite = (start, end) => { outputSize = Math.max(outputSize, end); };
@@ -53,8 +61,8 @@ self.onmessage = async (event) => {
       input,
       output,
       tracks: "primary",
-      video: {
-        codec: "avc",
+      video: selectedOutput.audioOnly ? { discard: true } : {
+        codec: selectedOutput.codec,
         quality: new media.Quality("high"),
         latencyMode: "realtime",
         hardwareAcceleration: "no-preference",
@@ -63,7 +71,8 @@ self.onmessage = async (event) => {
         process: processFrame,
         processedWidth: width,
         processedHeight: height
-      }
+      },
+      audio: selectedOutput.audioOnly ? {} : undefined
     });
     activeConversion = conversion;
     if (cancelledJobs.has(jobId)) {
@@ -72,7 +81,7 @@ self.onmessage = async (event) => {
     }
     if (!conversion.isValid) {
       const reasons = conversion.discardedTracks.map((item) => item.reason).join(", ");
-      throw new Error("This browser cannot encode this video to MP4/H.264. " + reasons);
+      throw new Error("This browser cannot encode the selected output codec/container. Try MP4/H.264 or WebM/VP9 instead. " + reasons);
     }
     conversion.onProgress = (progress) => {
       if (activeJob === jobId && !cancelledJobs.has(jobId)) {
@@ -86,7 +95,8 @@ self.onmessage = async (event) => {
       self.postMessage({
         type: "complete", jobId, savedToDisk: true, size: outputSize,
         width, height, ratio: format.ratio, platform: platform.name,
-        format: format.name, filename: file.name
+        format: format.name, filename: file.name, mimeType: selectedOutput.mimeType,
+        extension: selectedOutput.extension, label: selectedOutput.label, audioOnly: !!selectedOutput.audioOnly
       });
     } else {
       const buffer = output.target.buffer;
