@@ -1,5 +1,5 @@
 import { PLATFORMS, getFormatDimensions } from "./platforms.js";
-import { smoothSubjectTrack, interpolateSubject, drawSmartFrame } from "./smart-frame-engine.js?v=4";
+import { smoothSubjectTrack, interpolateSubject, drawSmartFrame } from "./smart-frame-engine.js?v=6";
 
 
 const MAX_FILE_BYTES = 500 * 1024 * 1024;
@@ -47,6 +47,7 @@ const elements = {
   formatList: $("#format-list"),
   resolutionSelect: $("#resolution-select"),
   codecSelect: $("#codec-select"),
+  aiModeSelect: $("#ai-mode-select"),
   convertButton: $("#convert-button"),
   progressSection: $("#progress-section"),
   progressLabel: $("#progress-label"),
@@ -805,6 +806,7 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
       platform: { name: platform.name },
       format: { name: format.name, ratio: format.ratio },
       outputChoice: elements.codecSelect.value,
+      framingMode: elements.aiModeSelect.value,
       writable: state.outputWritable || null
     };
     try {
@@ -1070,6 +1072,9 @@ function setupEvents() {
   });
   elements.codecSelect.addEventListener("change", () => {
     elements.convertButton.disabled = !state.file || !state.platform;
+  });
+  elements.aiModeSelect.addEventListener("change", () => {
+    clearError();
   });
   elements.convertButton.addEventListener("click", convertVideo);
   elements.cancelButton.addEventListener("click", cancelConversion);
