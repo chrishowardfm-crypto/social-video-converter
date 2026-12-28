@@ -1019,14 +1019,34 @@ async function getBrowserCapabilityIssue(outputChoice, width, height) {
 }
 
 function explainLocalConversionFailure(error) {
-  const detail = String(error?.message || "").toLowerCase();
-  if (/memory|out of memory|allocation|quota|heap|buffer.*large|cannot allocate/.test(detail)) {
-    return "Your computer ran out of available memory while converting this video. Reframe does not send videos to a server for conversion. Please use a computer with more RAM, close other applications and browser tabs, or try a shorter video at a lower resolution.";
+  const detail = String(error?.message || "Unknown conversion error.");
+  const normalized = detail.toLowerCase();
+  if (/memory|out of memory|allocation|quota|heap|buffer.*large|cannot allocate/.test(normalized)) {
+    return {
+      title: "Your device ran out of memory",
+      reasons: ["The browser could not reserve enough working memory to decode, render, or save this video.", detail],
+      solutions: ["Close other applications and browser tabs, then retry.", "Use a shorter or smaller source video.", "Choose 720p or a lower output resolution.", "If it continues, use a computer with more available RAM."]
+    };
   }
-  if (/encoder|decoder|codec|unsupported|not supported|hardware|webcodecs|offscreen/.test(detail)) {
-    return "This browser or computer does not support the video processing features required for this export. Reframe only converts videos on your device; it will not switch to a server. Please try an up-to-date Chrome or Edge browser on a more powerful computer, or choose a supported output format.";
+  if (/encoder|decoder|codec|unsupported|not supported|hardware|webcodecs|offscreen/.test(normalized)) {
+    return {
+      title: "Your browser cannot process this video format",
+      reasons: ["A required decoder, encoder, or browser media feature failed.", detail],
+      solutions: ["Update Chrome or Edge to the latest version.", "Choose MP4 · H.264 or WebM · VP9.", "Try a lower output resolution or convert the source to H.264 MP4 before importing."]
+    };
   }
-  return "Your computer or browser could not complete this local video conversion. Reframe does not use a server-side FFmpeg fallback. Please try a more powerful computer, close other applications, or use a shorter video at a lower resolution. Technical detail: " + (error?.message || "Unknown conversion error.");
+  if (/network|fetch|download|model|onnx|webgpu|gpu/.test(normalized)) {
+    return {
+      title: "The local AI feature could not start",
+      reasons: ["The on-device AI model or its browser runtime could not be loaded or initialized.", detail],
+      solutions: ["Check your internet connection for the first model download.", "Update Chrome or Edge and allow hardware acceleration in browser settings.", "If your device does not support WebGPU, retry with Standard AI or use a more capable computer."]
+    };
+  }
+  return {
+    title: "Your device could not complete this conversion",
+    reasons: ["The local video-processing pipeline stopped before the export completed.", detail],
+    solutions: ["Close other applications and browser tabs.", "Try a shorter video and a lower output resolution.", "Update your browser and retry. Reframe keeps conversion on your device and does not upload your video to a server."]
+  };
 }
 
 async function convertVideo({ ignoreCapacityWarning = false } = {}) {
@@ -1107,7 +1127,7 @@ async function convertVideo({ ignoreCapacityWarning = false } = {}) {
     catch (error) {
       if (!state.cancelled && jobId === state.jobId) {
         abortDiskOutput();
-        showError(error.message || "The local AI scene expansion could not run on this device.");
+        showDiagnostics(explainLocalConversionFailure(error));
         resetProcessingUI();
       }
       return;
@@ -1120,7 +1140,7 @@ async function convertVideo({ ignoreCapacityWarning = false } = {}) {
   } catch (error) {
     abortDiskOutput();
     if (!state.cancelled && jobId === state.jobId) {
-      showError(explainLocalConversionFailure(error));
+      showDiagnostics(explainLocalConversionFailure(error));
       state.conversion = null;
       resetProcessingUI();
     }
