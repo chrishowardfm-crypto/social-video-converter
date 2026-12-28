@@ -1,5 +1,5 @@
 import { PLATFORMS, getFormatDimensions } from "./platforms.js";
-import { smoothSubjectTrack, interpolateSubject, drawSmartFrame, drawAdvancedFitFrame } from "./smart-frame-engine.js?v=7";
+import { smoothSubjectTrack, interpolateSubject, drawSmartFrame, drawAdvancedSmartCrop } from "./smart-frame-engine.js?v=8";
 
 
 const MAX_FILE_BYTES = 500 * 1024 * 1024;
@@ -355,7 +355,7 @@ function createCanvasFrame(video, context, width, height, timestamp = video.curr
   if (!sourceWidth || !sourceHeight) throw new Error("The source video has no readable frame dimensions.");
   const subject = interpolateSubject(state.subjectTrack, timestamp);
   const draw = (target, sx, sy, sw, sh, dx, dy, dw, dh) => target.drawImage(video, sx, sy, sw, sh, dx, dy, dw, dh);
-  if (elements.aiModeSelect.value === "advanced") drawAdvancedFitFrame(context, sourceWidth, sourceHeight, width, height, subject, draw);
+  if (elements.aiModeSelect.value === "advanced") drawAdvancedSmartCrop(context, sourceWidth, sourceHeight, width, height, subject, draw);
   else drawSmartFrame(context, sourceWidth, sourceHeight, width, height, subject, draw);
 }
 function makeCanvasFrame(video, context, width, height) {
@@ -700,7 +700,7 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
   }
 
   return await new Promise((resolve, reject) => {
-    const worker = new Worker("./video-worker.js?v=16", { type: "module" });
+    const worker = new Worker("./video-worker.js?v=17", { type: "module" });
     state.worker = worker;
 
     let settled = false;
