@@ -222,3 +222,6 @@ footer { max-width: 1160px; min-height: 69px; margin: auto; padding: 12px 32px; 
 .import-help-links { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
 .import-help-links a { display:inline-flex; padding:7px 9px; border:1px solid #e3defb; border-radius:7px; color:#5544d4; background:#fff; font-size:10px; font-weight:700; text-decoration:none; }
 .import-help-links a:hover { background:#f5f3ff; }
+
+.import-status { min-height: 0; margin-top: 7px; color: #6255c9; font-size: 10px; line-height: 1.4; }
+.import-status:empty { display:none; }
