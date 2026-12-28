@@ -41,7 +41,7 @@ Public video-page imports are handled by the same-origin Cloudflare Pages Functi
 
 ## Deploy
 
-Follow the step-by-step [Cloudflare Pages deployment guide](./docs/cloudflare-pages-deployment.md). The app is static and can be deployed to GitHub Pages or Cloudflare Pages at no hosting cost within free-tier allowances. It currently keeps the existing no-build JavaScript interface; a React/Vite/TypeScript migration is not part of this change. HTTPS is required for modern browser media APIs. No database, account system or video-storage service is required for local conversion.
+Follow the step-by-step [Cloudflare Pages deployment guide](./docs/cloudflare-pages-deployment.md). The app can be deployed to GitHub Pages or Cloudflare Pages at no hosting cost within free-tier allowances. The new `/api/import` public-page resolver requires Cloudflare Pages Functions and therefore works on the Cloudflare Pages deployment, not on GitHub Pages. It currently keeps the existing no-build JavaScript interface; a React/Vite/TypeScript migration is not part of this change. HTTPS is required for modern browser media APIs. No database, account system or video-storage service is required for local conversion.
 
 Before public launch, verify all values and acceptance constraints against each platform's current official organic-publishing documentation; advertising placements may have different rules. The presets are practical dimensions, not a guarantee of placement eligibility. The reference links and caveats are in [`docs/platform-specifications.md`](./docs/platform-specifications.md).
 
