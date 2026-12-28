@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  getSmartFramePlan, getContainRect, getCoverRect, interpolateSubject,
+  getSmartFramePlan, getContainRect, getCoverRect, drawAdvancedFitFrame, interpolateSubject,
   smoothSubjectTrack, selectSubjectCandidate, poseToSubjectCandidate,
   faceToSubjectCandidate
 } from "../smart-frame-engine.js";
@@ -88,4 +88,17 @@ test("pose and face detectors normalize into valid subject bounds", () => {
   const landmarks = Array.from({length:33},(_,i)=>({x:.45+(i%3)*.04,y:.1+(i%7)*.1,visibility:.9}));
   assert.ok(poseToSubjectCandidate(landmarks));
   assert.ok(faceToSubjectCandidate({originX:400,originY:100,width:100,height:100},1000,1000));
+});
+
+test("natural full-screen fit preserves the complete source and uses mirrored extensions", () => {
+  const calls = [];
+  const context = { save(){}, restore(){}, clearRect(){}, fillRect(){}, translate(){}, scale(){},
+    set fillStyle(value){}, set imageSmoothingEnabled(value){}, set imageSmoothingQuality(value){} };
+  const result = drawAdvancedFitFrame(context,1080,1920,1920,1080,{x:.5,y:.5},(...args)=>calls.push(args));
+  const foreground = calls.at(-1);
+  assert.deepEqual(foreground.slice(1,5),[0,0,1080,1920]);
+  assert.ok(foreground[7] <= 1920 && foreground[8] <= 1080);
+  assert.equal(result.mode,"natural-fit");
+  assert.equal(result.extension,"mirrored-source-edges");
+  assert.ok(calls.length > 1);
 });
