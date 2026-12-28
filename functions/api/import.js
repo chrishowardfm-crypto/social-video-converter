@@ -1,0 +1,200 @@
+const MAX_BYTES = 500 * 1024 * 1024;
+const MAX_PAGE_BYTES = 4 * 1024 * 1024;
+const MAX_REDIRECTS = 5;
+const VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime", "video/x-m4v", "application/octet-stream", "binary/octet-stream"]);
+const VIDEO_EXT = /\\.(?:mp4|webm|mov|m4v)(?:$|[?#])/i;
+
+function jsonError(message, status = 400) {
+  return new Response(JSON.stringify({ error: message }), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+  });
+}
+
+function isPrivateHost(hostname) {
+  const host = hostname.toLowerCase().replace(/^\\[|\\]$/g, "").replace(/\\.$/, "");
+  if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
+      host.endsWith(".internal") || host === "metadata.google.internal") return true;
+  if (host.includes(":")) {
+    const ip = host.toLowerCase();
+    return ip === "::" || ip === "::1" || ip.startsWith("fc") || ip.startsWith("fd") ||
+      /^fe[89ab]/.test(ip) || ip.startsWith("ff") || ip.startsWith("::ffff:");
+  }
+  if (/^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(host)) {
+    const p = host.split(".").map(Number);
+    const [a,b] = p;
+    return p.some((n) => n > 255) || a === 0 || a === 10 || a === 127 || a >= 224 ||
+      (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) ||
+      (a === 192 && b === 0) || (a === 198 && (b === 18 || b === 19));
+  }
+  return false;
+}
+
+function validateUrl(value) {
+  const url = new URL(value);
+  if (url.protocol !== "https:" || url.username || url.password || isPrivateHost(url.hostname)) {
+    throw new Error("Only public HTTPS video and post links are accepted.");
+  }
+  return url;
+}
+
+async function fetchPublic(url, accept, redirects = 0) {
+  validateUrl(url.href);
+  const response = await fetch(url.href, {
+    method: "GET",
+    redirect: "manual",
+    headers: {
+      "User-Agent": "Mozilla/5.0 (compatible; ReframePublicMedia/1.0)",
+      Accept: accept,
+    },
+  });
+  if ([301, 302, 303, 307, 308].includes(response.status)) {
+    if (redirects >= MAX_REDIRECTS) throw new Error("The source redirected too many times.");
+    const location = response.headers.get("location");
+    if (!location) throw new Error("The source returned an invalid redirect.");
+    const next = validateUrl(new URL(location, url).href);
+    return fetchPublic(next, accept, redirects + 1);
+  }
+  return response;
+}
+
+function decodeEntities(value) {
+  return value.replace(/&amp;/gi, "&").replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">");
+}
+
+function htmlAttributes(tag) {
+  const attrs = {};
+  for (const match of tag.matchAll(/([\\w:-]+)\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/g)) {
+    attrs[match[1].toLowerCase()] = decodeEntities(match[2] ?? match[3] ?? match[4] ?? "");
+  }
+  return attrs;
+}
+
+function extractMediaCandidates(html, pageUrl) {
+  const candidates = [];
+  const add = (value) => {
+    if (!value || typeof value !== "string") return;
+    const cleaned = decodeEntities(value.trim()).replace(/\\\\u0026/gi, "&").replace(/\\\\\\//g, "/").replace(/\\\\u003d/gi, "=");
+    if (!cleaned || cleaned.startsWith("data:") || cleaned.startsWith("blob:")) return;
+    try {
+      const url = validateUrl(new URL(cleaned, pageUrl).href);
+      if (VIDEO_EXT.test(url.href) && !/\\.m3u8(?:$|[?#])/i.test(url.href) && !candidates.includes(url.href)) candidates.push(url.href);
+    } catch {}
+  };
+
+  for (const match of html.matchAll(/<(?:meta|video|source)\\b[^>]*>/gi)) {
+    const attrs = htmlAttributes(match[0]);
+    const key = (attrs.property || attrs.name || attrs.itemprop || "").toLowerCase();
+    if (["og:video", "og:video:url", "og:video:secure_url", "twitter:player:stream", "contenturl"].includes(key)) add(attrs.content || attrs.src);
+    if (["video", "source"].includes(match[0].slice(1).split(/[\\s>]/)[0].toLowerCase())) add(attrs.src);
+    if (attrs.itemprop?.toLowerCase() === "contenturl") add(attrs.content || attrs.src);
+  }
+
+  // Some public pages expose a direct MP4 in their JSON-LD or player metadata.
+  const jsonUrl = /["'](?:contentUrl|content_url|videoUrl|video_url|playbackUrl|playback_url)["']\\s*:\\s*["']((?:https?:\\\\?\\\\?\\/\\/|https?:\\/\\/)[^"']+)["']/gi;
+  for (const match of html.matchAll(jsonUrl)) add(match[1].replace(/\\\\\\//g, "/").replace(/\\\\u0026/gi, "&"));
+  return candidates.slice(0, 8);
+}
+
+async function readLimitedText(response, limit) {
+  const length = Number(response.headers.get("content-length"));
+  if (length > limit) throw new Error("The public page is too large to inspect safely.");
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > limit) {
+      await reader.cancel();
+      throw new Error("The public page is too large to inspect safely.");
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return new TextDecoder().decode(bytes);
+}
+
+function safeFilename(value, fallback = "imported-video.mp4") {
+  const name = String(value || "").split(/[\\/]/).pop().replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 100);
+  return /\\.(mp4|webm|mov|m4v)$/i.test(name) ? name : fallback;
+}
+
+function mediaResponse(upstream, filename) {
+  const type = (upstream.headers.get("content-type") || "application/octet-stream").split(";")[0].trim().toLowerCase();
+  if (!VIDEO_TYPES.has(type) && !type.startsWith("video/")) return null;
+  const length = Number(upstream.headers.get("content-length"));
+  if (length > MAX_BYTES) throw new Error("The video is larger than the 500 MB import limit.");
+  if (!upstream.body) throw new Error("The source returned an empty video.");
+  const limiter = new TransformStream({
+    transform(chunk, controller) {
+      this.total = (this.total || 0) + chunk.byteLength;
+      if (this.total > MAX_BYTES) {
+        controller.error(new Error("The video is larger than the 500 MB import limit."));
+        return;
+      }
+      controller.enqueue(chunk);
+    },
+  });
+  const headers = new Headers({
+    "Content-Type": type,
+    "Content-Disposition": 'attachment; filename="' + safeFilename(filename) + '"',
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+  });
+  if (Number.isFinite(length) && length > 0) headers.set("Content-Length", String(length));
+  return new Response(upstream.body.pipeThrough(limiter), { status: 200, headers });
+}
+
+export async function onRequestGet({ request }) {
+  const requestUrl = new URL(request.url);
+  const raw = requestUrl.searchParams.get("url");
+  if (!raw) return jsonError("Paste a public video or post URL first.");
+  let pageUrl;
+  try { pageUrl = validateUrl(raw); }
+  catch (error) { return jsonError(error.message); }
+
+  const hostname = pageUrl.hostname.toLowerCase();
+  if (hostname === "youtube.com" || hostname.endsWith(".youtube.com") || hostname === "youtu.be") {
+    return jsonError("YouTube watch-page downloads are not supported. Use your original video file or an authorized export from your account.");
+  }
+
+  try {
+    const pageResponse = await fetchPublic(pageUrl, "video/*,text/html,application/xhtml+xml;q=0.9,*/*;q=0.5");
+    if (!pageResponse.ok) return jsonError("The public page returned HTTP " + pageResponse.status + ".", 422);
+    const pageType = (pageResponse.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+    const direct = mediaResponse(pageResponse, pageUrl.pathname.split("/").pop());
+    if (direct) return direct;
+    if (pageType && pageType !== "text/html" && pageType !== "application/xhtml+xml") {
+      return jsonError("That link did not return a supported video file or a readable public web page.", 422);
+    }
+
+    const html = await readLimitedText(pageResponse, MAX_PAGE_BYTES);
+    const candidates = extractMediaCandidates(html, pageUrl);
+    if (!candidates.length) {
+      return jsonError("No openly downloadable video file was found on that page. The post may require login, use protected streaming, or hide its media URL.", 422);
+    }
+
+    for (const candidate of candidates) {
+      try {
+        const mediaUrl = validateUrl(candidate);
+        const media = await fetchPublic(mediaUrl, "video/*,application/octet-stream;q=0.9,*/*;q=0.1");
+        if (!media.ok) { media.body?.cancel(); continue; }
+        const result = mediaResponse(media, mediaUrl.pathname.split("/").pop());
+        if (result) return result;
+        media.body?.cancel();
+      } catch (error) {
+        if (String(error.message).includes("500 MB")) throw error;
+      }
+    }
+    return jsonError("The page listed media, but none of its video files could be downloaded publicly. The platform may require a session or block automated access.", 422);
+  } catch (error) {
+    return jsonError(error.message || "Could not import a video from that public page.", 400);
+  }
+}
