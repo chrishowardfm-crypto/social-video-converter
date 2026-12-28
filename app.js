@@ -984,7 +984,7 @@ async function getBrowserCapabilityIssue(outputChoice, width, height) {
     };
   }
 
-  if (isAudioOnly) return "";
+  if (isAudioOnly) return null;
 
   const codecByOutput = {
     "mp4-avc": "avc1.640033",
@@ -1007,15 +1007,19 @@ async function getBrowserCapabilityIssue(outputChoice, width, height) {
       hardwareAcceleration: "no-preference"
     });
     if (!support?.supported) {
-      return "This browser or computer cannot encode the selected output format at " + width + " × " + height +
-        ". Reframe converts only on your device and will not use a server fallback. Choose a lower resolution or another output format, or use a more powerful computer with a current Chrome or Edge browser.";
+      return {
+        reasons: ["This browser or computer reports that it cannot encode the selected format at " + width + " × " + height + "."],
+        solutions: ["Choose a lower output resolution.", "Switch to MP4 · H.264 or WebM · VP9 and retry.", "Update your browser or try a computer with supported video encoding."]
+      };
     }
   } catch (error) {
-    return "Your browser could not verify support for the selected video encoder. Reframe converts only on your device and will not use a server fallback. Try another output format or use a current Chrome or Edge browser on a more powerful computer. " +
-      (error?.message || "");
+    return {
+      reasons: ["The browser could not verify the selected video encoder." + (error?.message ? " Technical detail: " + error.message : "")],
+      solutions: ["Update Chrome or Edge to the latest version.", "Try MP4 · H.264 or WebM · VP9.", "Reduce the output resolution and retry."]
+    };
   }
 
-  return "";
+  return null;
 }
 
 function explainLocalConversionFailure(error) {
