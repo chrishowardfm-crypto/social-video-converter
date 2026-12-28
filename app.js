@@ -518,7 +518,7 @@ async function finishRecorder(recorder, chunks, mimeType, width, height, platfor
   elements.resultDimensions.textContent = `${width} × ${height} · ${format.ratio}`;
   elements.resultFormat.textContent = formatLabel(blob.type);
   elements.resultSummary.textContent = `${platform.name} · ${format.name}`;
-  const extension = blob.type.includes("mp4") ? "mp4" : "webm";
+  const extension = blob.type.includes("mp4") ? "mp4" : blob.type.includes("quicktime") ? "mov" : blob.type.includes("matroska") ? "mkv" : blob.type.includes("wav") ? "wav" : "webm";
   elements.downloadButton.href = state.outputUrl;
   elements.downloadButton.download = `${safeFilename(state.file.name)}-${platform.id}-${format.id}.${extension}`;
   elements.progressSection.classList.add("hidden");
@@ -718,7 +718,8 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
   elements.progressFill.style.width = "12%";
   elements.progressTime.textContent = "Preparing…";
 
-  if (!("VideoEncoder" in window) || !("VideoDecoder" in window) || !("OffscreenCanvas" in window)) {
+  const audioOnly = elements.codecSelect.value === "wav-audio";
+  if (!audioOnly && (!("VideoEncoder" in window) || !("VideoDecoder" in window) || !("OffscreenCanvas" in window))) {
     throw new Error("This browser does not provide the video decoding, H.264 encoding, and offscreen canvas features required for local MP4 export. Update your browser or use a current supported Chrome, Edge, Safari, or Firefox release.");
   }
 
@@ -766,7 +767,7 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
             state.outputDiskStream = null;
             state.outputWritable = null;
           } else {
-            blob = new Blob([data.buffer], { type: "video/mp4" });
+            blob = new Blob([data.buffer], { type: data.mimeType || "video/mp4" });
           }
           if (state.cancelled || jobId !== state.jobId) throw new Error("Conversion cancelled");
           clearOutput();
@@ -889,8 +890,11 @@ async function convertVideo() {
       return;
     }
   }
-  try { state.subjectTrack = await analyzeMainSubject(jobId); }
-  catch { state.subjectTrack = []; }
+  if (elements.codecSelect.value === "wav-audio") state.subjectTrack = [];
+  else {
+    try { state.subjectTrack = await analyzeMainSubject(jobId); }
+    catch { state.subjectTrack = []; }
+  }
   if (state.cancelled || jobId !== state.jobId) return;
 
   try {

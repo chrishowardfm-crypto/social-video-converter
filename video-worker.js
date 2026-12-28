@@ -45,9 +45,9 @@ self.onmessage = async (event) => {
     if (writable) {
       output.target.onwrite = (start, end) => { outputSize = Math.max(outputSize, end); };
     }
-    const canvas = new OffscreenCanvas(width, height);
-    const context = canvas.getContext("2d", { alpha: false });
-    if (!context) throw new Error("Your browser could not create a video rendering surface.");
+    const canvas = selectedOutput.audioOnly ? null : new OffscreenCanvas(width, height);
+    const context = canvas?.getContext("2d", { alpha: false });
+    if (!selectedOutput.audioOnly && !context) throw new Error("Your browser could not create a video rendering surface.");
 
     const processFrame = (sample) => {
       const sourceWidth = sample.displayWidth;
@@ -81,7 +81,7 @@ self.onmessage = async (event) => {
     }
     if (!conversion.isValid) {
       const reasons = conversion.discardedTracks.map((item) => item.reason).join(", ");
-      throw new Error("This browser cannot encode the selected output codec/container. Try MP4/H.264 or WebM/VP9 instead. " + reasons);
+      throw new Error("This browser cannot encode the selected output codec/container. Try MP4/H.264, MOV/H.264 or WebM/VP9 instead. " + reasons);
     }
     conversion.onProgress = (progress) => {
       if (activeJob === jobId && !cancelledJobs.has(jobId)) {
@@ -104,7 +104,8 @@ self.onmessage = async (event) => {
       self.postMessage({
         type: "complete", jobId, buffer,
         width, height, ratio: format.ratio, platform: platform.name,
-        format: format.name, filename: file.name
+        format: format.name, filename: file.name, mimeType: selectedOutput.mimeType,
+        extension: selectedOutput.extension, label: selectedOutput.label, audioOnly: !!selectedOutput.audioOnly
       }, [buffer]);
     }
   } catch (error) {
