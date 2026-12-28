@@ -1,5 +1,5 @@
 import * as mediaModule from "https://esm.sh/mediabunny@1.66.8";
-import { drawSmartFrame, interpolateSubject } from "./smart-frame-engine.js?v=1";
+import { drawSmartFrame, drawAdvancedFitFrame, interpolateSubject } from "./smart-frame-engine.js?v=2";
 
 let activeJob = null;
 let activeConversion = null;
@@ -16,7 +16,7 @@ self.onmessage = async (event) => {
   }
   if (message.type !== "convert") return;
 
-  const { jobId, file, width, height, subjectTrack, platform, format, writable } = message;
+  const { jobId, file, width, height, subjectTrack, platform, format, framingMode = "smart-crop", writable } = message;
   activeJob = jobId;
   let input = null;
   try {
@@ -44,8 +44,10 @@ self.onmessage = async (event) => {
     const processFrame = (sample) => {
       const sourceWidth = sample.displayWidth;
       const sourceHeight = sample.displayHeight;
-      drawSmartFrame(context, sourceWidth, sourceHeight, width, height, interpolateSubject(subjectTrack || [], sample.timestamp),
-        (target, sx, sy, sw, sh, dx, dy, dw, dh) => sample.draw(target, sx, sy, sw, sh, dx, dy, dw, dh));
+      const subject = interpolateSubject(subjectTrack || [], sample.timestamp);
+      const draw = (target, sx, sy, sw, sh, dx, dy, dw, dh) => sample.draw(target, sx, sy, sw, sh, dx, dy, dw, dh);
+      if (framingMode === "natural-fit") drawAdvancedFitFrame(context, sourceWidth, sourceHeight, width, height, subject, draw);
+      else drawSmartFrame(context, sourceWidth, sourceHeight, width, height, subject, draw);
       return canvas;
     };
 
