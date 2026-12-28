@@ -1,5 +1,5 @@
 import { PLATFORMS, getFormatDimensions } from "./platforms.js";
-import { smoothSubjectTrack, interpolateSubject, drawSmartFrame } from "./smart-frame-engine.js?v=6";
+import { smoothSubjectTrack, interpolateSubject, drawSmartFrame, drawAdvancedFitFrame } from "./smart-frame-engine.js?v=7";
 
 
 const MAX_FILE_BYTES = 500 * 1024 * 1024;
@@ -353,8 +353,10 @@ function extensionForMime(mime) {
 function createCanvasFrame(video, context, width, height, timestamp = video.currentTime) {
   const sourceWidth = video.videoWidth, sourceHeight = video.videoHeight;
   if (!sourceWidth || !sourceHeight) throw new Error("The source video has no readable frame dimensions.");
-  drawSmartFrame(context, sourceWidth, sourceHeight, width, height, interpolateSubject(state.subjectTrack, timestamp),
-    (target, sx, sy, sw, sh, dx, dy, dw, dh) => target.drawImage(video, sx, sy, sw, sh, dx, dy, dw, dh));
+  const subject = interpolateSubject(state.subjectTrack, timestamp);
+  const draw = (target, sx, sy, sw, sh, dx, dy, dw, dh) => target.drawImage(video, sx, sy, sw, sh, dx, dy, dw, dh);
+  if (elements.aiModeSelect.value === "advanced") drawAdvancedFitFrame(context, sourceWidth, sourceHeight, width, height, subject, draw);
+  else drawSmartFrame(context, sourceWidth, sourceHeight, width, height, subject, draw);
 }
 function makeCanvasFrame(video, context, width, height) {
   createCanvasFrame(video, context, width, height, video.currentTime);
