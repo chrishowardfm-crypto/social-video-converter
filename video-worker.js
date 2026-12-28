@@ -1,5 +1,5 @@
 import * as mediaModule from "https://esm.sh/mediabunny@1.66.8";
-import { drawSmartFrame, drawAdvancedFitFrame, interpolateSubject } from "./smart-frame-engine.js?v=7";
+import { drawSmartFrame, drawAdvancedSmartCrop, interpolateSubject } from "./smart-frame-engine.js?v=8";
 
 let activeJob = null;
 let activeConversion = null;
@@ -55,7 +55,7 @@ self.onmessage = async (event) => {
       const subject = interpolateSubject(subjectTrack || [], sample.timestamp);
       const draw = (target, sx, sy, sw, sh, dx, dy, dw, dh) => sample.draw(target, sx, sy, sw, sh, dx, dy, dw, dh);
       if (framingMode === "advanced") {
-        drawAdvancedFitFrame(context, sourceWidth, sourceHeight, width, height, subject, draw);
+        drawAdvancedSmartCrop(context, sourceWidth, sourceHeight, width, height, subject, draw);
       } else {
         drawSmartFrame(context, sourceWidth, sourceHeight, width, height, subject, draw);
       }
