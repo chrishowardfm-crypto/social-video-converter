@@ -310,7 +310,7 @@ async function importDirectUrl(rawUrl) {
     const inferredType = videoMimeFromUrl(finalUrl) || videoMimeFromUrl(url);
     const type = responseType?.startsWith("video/") ? responseType : inferredType || "video/mp4";
     const declaredLength = Number(response.headers.get("content-length"));
-    if (declaredLength > MAX_FILE_BYTES) throw new Error("This link's video is larger than the 100 MB limit.");
+    if (declaredLength > MAX_FILE_BYTES) throw new Error("This link's video is larger than the 500 MB limit.");
     const reader = response.body?.getReader();
     if (!reader) throw new Error("The browser couldn’t read this link. Try downloading the video and choosing it from your device.");
     const chunks = [];
@@ -321,7 +321,7 @@ async function importDirectUrl(rawUrl) {
       received += value.byteLength;
       if (received > MAX_FILE_BYTES) {
         await reader.cancel();
-        throw new Error("This link's video is larger than the 100 MB limit.");
+        throw new Error("This link's video is larger than the 500 MB limit.");
       }
       chunks.push(value);
     }
@@ -866,7 +866,7 @@ async function convertVideo() {
     return;
   }
   abortDiskOutput();
-  if (state.file.size >= 40 * 1024 * 1024 && typeof window.showSaveFilePicker === "function" && typeof WritableStream === "function") {
+  if (elements.codecSelect.value !== "wav-audio" && state.file.size >= 40 * 1024 * 1024 && typeof window.showSaveFilePicker === "function" && typeof WritableStream === "function") {
     try {
       const outputChoice = elements.codecSelect.value;
       const outputExtension = outputChoice.startsWith("mov") ? "mov" : outputChoice.startsWith("webm") ? "webm" : outputChoice.startsWith("mkv") ? "mkv" : outputChoice.startsWith("wav") ? "wav" : "mp4";
