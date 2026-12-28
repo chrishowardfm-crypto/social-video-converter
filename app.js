@@ -319,12 +319,13 @@ async function importDirectUrl(rawUrl) {
     return;
   }
   if (url.hostname === "youtube.com" || url.hostname.endsWith(".youtube.com") || url.hostname === "youtu.be") {
-    showError("YouTube watch-page downloads aren’t supported. YouTube does not provide this tool with an authorized public video-file download endpoint. If you own the video, use your original file or an authorized export, then upload it here.");
+    showYouTubeImportHelp();
     return;
   }
 
   elements.importButton.disabled = true;
   elements.importButton.setAttribute("aria-label", "Importing public video");
+  elements.importButton.title = "Checking the public page for a video file…";
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 90_000);
   try {
@@ -382,7 +383,34 @@ async function importDirectUrl(rawUrl) {
     clearTimeout(timeout);
     elements.importButton.disabled = false;
     elements.importButton.setAttribute("aria-label", "Import public video link");
+    elements.importButton.title = "Import public video link";
   }
+}
+
+
+function showYouTubeImportHelp() {
+  const panel = document.createElement("div");
+  const heading = document.createElement("strong");
+  heading.textContent = "YouTube requires an authorized export";
+  const message = document.createElement("p");
+  message.textContent = "A YouTube watch link is a webpage, not a public video-file URL. Reframe cannot extract or bypass YouTube’s protected streams. If this is your own upload, download it through YouTube Studio or request an export through Google Takeout, then choose the downloaded file above.";
+  const links = document.createElement("div");
+  links.className = "import-help-links";
+  for (const [label, href] of [
+    ["Open YouTube Studio", "https://studio.youtube.com/"],
+    ["Google Takeout", "https://takeout.google.com/"],
+    ["YouTube download instructions", "https://support.google.com/youtube/answer/56100"]
+  ]) {
+    const link = document.createElement("a");
+    link.href = href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = label;
+    links.append(link);
+  }
+  panel.append(heading, message, links);
+  elements.errorMessage.replaceChildren(panel);
+  elements.errorMessage.classList.remove("hidden");
 }
 
 function isPrivateOrLocalHost(hostname) {
