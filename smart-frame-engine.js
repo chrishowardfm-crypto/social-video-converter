@@ -237,6 +237,52 @@ export function getSmartFramePlan(sourceWidth, sourceHeight, targetWidth, target
  * a destination rectangle, allowing the same code to work with HTMLVideoElement
  * and Mediabunny VideoSample sources.
  */
+/**
+ * Advanced AI fit: preserve every source pixel while using the detected
+ * subject to position the proportionally scaled foreground in the available
+ * canvas space. A softened cover layer fills the remaining canvas area.
+ * The foreground is never stretched or cropped.
+ */
+export function drawAdvancedFitFrame(context, sourceWidth, sourceHeight, targetWidth, targetHeight, subject, draw) {
+  if (!context || typeof draw !== "function") throw new TypeError("A 2D context and frame drawing callback are required.");
+  const fit = getContainRect(sourceWidth, sourceHeight, targetWidth, targetHeight);
+  const backdrop = getCoverRect(sourceWidth, sourceHeight, targetWidth, targetHeight);
+  const spareX = targetWidth - fit.width;
+  const spareY = targetHeight - fit.height;
+  let x = fit.x;
+  let y = fit.y;
+  if (subject && Number.isFinite(subject.x) && Number.isFinite(subject.y)) {
+    const subjectX = clamp(subject.x, 0, 1) * fit.width;
+    const subjectY = clamp(subject.y, 0, 1) * fit.height;
+    if (spareX > 0) x = clamp(targetWidth / 2 - subjectX, 0, spareX);
+    if (spareY > 0) y = clamp(targetHeight / 2 - subjectY, 0, spareY);
+  }
+  context.save();
+  try {
+    context.clearRect(0, 0, targetWidth, targetHeight);
+    context.fillStyle = "#101114";
+    context.fillRect(0, 0, targetWidth, targetHeight);
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = "high";
+    const blur = Math.max(12, Math.round(Math.min(targetWidth, targetHeight) * 0.022));
+    context.save();
+    try {
+      if ("filter" in context) context.filter = `blur(${blur}px) brightness(0.52) saturate(0.88)`;
+      draw(context, 0, 0, sourceWidth, sourceHeight,
+        backdrop.x - blur * 2, backdrop.y - blur * 2,
+        backdrop.width + blur * 4, backdrop.height + blur * 4);
+    } finally {
+      context.restore();
+    }
+    context.fillStyle = "rgba(0,0,0,0.10)";
+    context.fillRect(0, 0, targetWidth, targetHeight);
+    draw(context, 0, 0, sourceWidth, sourceHeight, x, y, fit.width, fit.height);
+  } finally {
+    context.restore();
+  }
+  return { mode: "advanced-fit", fit: { ...fit, x, y }, backdrop, subjectAware: !!subject };
+}
+
 export function drawSmartFrame(context, sourceWidth, sourceHeight, targetWidth, targetHeight, subject, draw) {
   if (!context || typeof draw !== "function") throw new TypeError("A 2D context and frame drawing callback are required.");
   const plan = getSmartFramePlan(sourceWidth, sourceHeight, targetWidth, targetHeight, subject);
