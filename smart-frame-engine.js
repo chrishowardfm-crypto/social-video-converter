@@ -263,9 +263,12 @@ export function getAdvancedFramePlan(sourceWidth, sourceHeight, targetWidth, tar
     const subjectHeight = Math.max(0, bottom - top);
     // If a portrait subject must be reframed into a much wider canvas, bias
     // the short vertical crop toward the head/upper torso, not the waist/feet.
-    const upperBodyFocus = subject.kind === "face-estimate" ? 0.28 : 0.32;
+    // When the subject is taller than the available crop (common when
+    // converting portrait footage to landscape), anchor near the top of the
+    // detected person so the head remains in frame and the crop shows the
+    // upper body. A center-of-person crop would often cut off the head.
     centerY = subjectHeight > cropHeight
-      ? top + subjectHeight * upperBodyFocus
+      ? top + cropHeight * 0.48
       : (top + bottom) / 2;
   } else if (Number.isFinite(subject?.y)) {
     centerY = clamp(subject.y, 0, 1) * sourceHeight;
