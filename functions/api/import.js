@@ -2,7 +2,7 @@ const MAX_BYTES = 500 * 1024 * 1024;
 const MAX_PAGE_BYTES = 4 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
 const VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime", "video/x-m4v", "application/octet-stream", "binary/octet-stream"]);
-const VIDEO_EXT = /\\.(?:mp4|webm|mov|m4v)(?:$|[?#])/i;
+const VIDEO_EXT = /\.(?:mp4|webm|mov|m4v)(?:$|[?#])/i;
 
 function jsonError(message, status = 400) {
   return new Response(JSON.stringify({ error: message }), {
@@ -12,15 +12,14 @@ function jsonError(message, status = 400) {
 }
 
 function isPrivateHost(hostname) {
-  const host = hostname.toLowerCase().replace(/^\\[|\\]$/g, "").replace(/\\.$/, "");
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
   if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
       host.endsWith(".internal") || host === "metadata.google.internal") return true;
   if (host.includes(":")) {
-    const ip = host.toLowerCase();
-    return ip === "::" || ip === "::1" || ip.startsWith("fc") || ip.startsWith("fd") ||
-      /^fe[89ab]/.test(ip) || ip.startsWith("ff") || ip.startsWith("::ffff:");
+    return host === "::" || host === "::1" || host.startsWith("fc") || host.startsWith("fd") ||
+      /^fe[89ab]/.test(host) || host.startsWith("ff") || host.startsWith("::ffff:");
   }
-  if (/^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(host)) {
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) {
     const p = host.split(".").map(Number);
     const [a,b] = p;
     return p.some((n) => n > 255) || a === 0 || a === 10 || a === 127 || a >= 224 ||
@@ -53,8 +52,7 @@ async function fetchPublic(url, accept, redirects = 0) {
     if (redirects >= MAX_REDIRECTS) throw new Error("The source redirected too many times.");
     const location = response.headers.get("location");
     if (!location) throw new Error("The source returned an invalid redirect.");
-    const next = validateUrl(new URL(location, url).href);
-    return fetchPublic(next, accept, redirects + 1);
+    return fetchPublic(validateUrl(new URL(location, url).href), accept, redirects + 1);
   }
   return response;
 }
@@ -66,7 +64,7 @@ function decodeEntities(value) {
 
 function htmlAttributes(tag) {
   const attrs = {};
-  for (const match of tag.matchAll(/([\\w:-]+)\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/g)) {
+  for (const match of tag.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)) {
     attrs[match[1].toLowerCase()] = decodeEntities(match[2] ?? match[3] ?? match[4] ?? "");
   }
   return attrs;
@@ -74,27 +72,28 @@ function htmlAttributes(tag) {
 
 function extractMediaCandidates(html, pageUrl) {
   const candidates = [];
+  const normalized = html.replace(/\\u0026/gi, "&").replace(/\\\//g, "/").replace(/\\u003d/gi, "=");
   const add = (value) => {
     if (!value || typeof value !== "string") return;
-    const cleaned = decodeEntities(value.trim()).replace(/\\\\u0026/gi, "&").replace(/\\\\\\//g, "/").replace(/\\\\u003d/gi, "=");
+    const cleaned = decodeEntities(value.trim());
     if (!cleaned || cleaned.startsWith("data:") || cleaned.startsWith("blob:")) return;
     try {
       const url = validateUrl(new URL(cleaned, pageUrl).href);
-      if (VIDEO_EXT.test(url.href) && !/\\.m3u8(?:$|[?#])/i.test(url.href) && !candidates.includes(url.href)) candidates.push(url.href);
+      if (VIDEO_EXT.test(url.href) && !/\.m3u8(?:$|[?#])/i.test(url.href) && !candidates.includes(url.href)) candidates.push(url.href);
     } catch {}
   };
 
-  for (const match of html.matchAll(/<(?:meta|video|source)\\b[^>]*>/gi)) {
+  for (const match of normalized.matchAll(/<(?:meta|video|source)\b[^>]*>/gi)) {
     const attrs = htmlAttributes(match[0]);
+    const tagName = match[0].slice(1).split(/[\s>]/)[0].toLowerCase();
     const key = (attrs.property || attrs.name || attrs.itemprop || "").toLowerCase();
     if (["og:video", "og:video:url", "og:video:secure_url", "twitter:player:stream", "contenturl"].includes(key)) add(attrs.content || attrs.src);
-    if (["video", "source"].includes(match[0].slice(1).split(/[\\s>]/)[0].toLowerCase())) add(attrs.src);
+    if (tagName === "video" || tagName === "source") add(attrs.src);
     if (attrs.itemprop?.toLowerCase() === "contenturl") add(attrs.content || attrs.src);
   }
 
-  // Some public pages expose a direct MP4 in their JSON-LD or player metadata.
-  const jsonUrl = /["'](?:contentUrl|content_url|videoUrl|video_url|playbackUrl|playback_url)["']\\s*:\\s*["']((?:https?:\\\\?\\\\?\\/\\/|https?:\\/\\/)[^"']+)["']/gi;
-  for (const match of html.matchAll(jsonUrl)) add(match[1].replace(/\\\\\\//g, "/").replace(/\\\\u0026/gi, "&"));
+  const jsonUrl = /["'](?:contentUrl|content_url|videoUrl|video_url|playbackUrl|playback_url)["']\s*:\s*["'](https?:\/\/[^"']+)["']/gi;
+  for (const match of normalized.matchAll(jsonUrl)) add(match[1]);
   return candidates.slice(0, 8);
 }
 
@@ -123,7 +122,7 @@ async function readLimitedText(response, limit) {
 
 function safeFilename(value, fallback = "imported-video.mp4") {
   const name = String(value || "").split(/[\\/]/).pop().replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 100);
-  return /\\.(mp4|webm|mov|m4v)$/i.test(name) ? name : fallback;
+  return /\.(mp4|webm|mov|m4v)$/i.test(name) ? name : fallback;
 }
 
 function mediaResponse(upstream, filename) {
