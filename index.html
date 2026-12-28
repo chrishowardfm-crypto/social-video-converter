@@ -8,7 +8,7 @@
     <title>reframe — social video, made simple</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./styles.css?v=6" />
-    <script type="module" src="./app.js?v=29"></script>
+    <script type="module" src="./app.js?v=30"></script>
   </head>
   <body>
     <header class="topbar">
@@ -53,6 +53,7 @@
               <input id="video-url" type="url" inputmode="url" placeholder="https://www.tiktok.com/@creator/video/..." autocomplete="url" />
               <button id="import-button" class="icon-button" type="submit" aria-label="Import public video link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
             </form>
+            <div id="import-status" class="import-status" role="status" aria-live="polite"></div>
             <div class="url-footnote">Public posts are supported only when the platform exposes a downloadable video. Private, login-only, DRM-protected and unsupported posts cannot be imported.</div>
           </div>
         </div>

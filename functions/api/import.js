@@ -70,33 +70,66 @@ function htmlAttributes(tag) {
   return attrs;
 }
 
-function extractMediaCandidates(html, pageUrl) {
+export function extractMediaCandidates(html, pageUrl) {
   const candidates = [];
-  const normalized = html.replace(/\\u0026/gi, "&").replace(/\\\//g, "/").replace(/\\u003d/gi, "=");
+  const normalized = html
+    .replace(/\\u0026/gi, "&")
+    .replace(/\\u003d/gi, "=")
+    .replace(/\\u002f/gi, "/")
+    .replace(/\\\//g, "/")
+    .replace(/&amp;/gi, "&");
   const add = (value) => {
     if (!value || typeof value !== "string") return;
     const cleaned = decodeEntities(value.trim());
-    if (!cleaned || cleaned.startsWith("data:") || cleaned.startsWith("blob:")) return;
+    if (!cleaned || /^(?:data|blob|javascript):/i.test(cleaned)) return;
     try {
       const url = validateUrl(new URL(cleaned, pageUrl).href);
-      if (!/\.m3u8(?:$|[?#])/i.test(url.href) && !candidates.includes(url.href)) candidates.push(url.href);
+      if (/\.m3u8(?:$|[?#])/i.test(url.href) || /\.mpd(?:$|[?#])/i.test(url.href)) return;
+      if (!candidates.includes(url.href)) candidates.push(url.href);
     } catch {}
   };
 
-  for (const match of normalized.matchAll(/<(?:meta|video|source)\b[^>]*>/gi)) {
-    const attrs = htmlAttributes(match[0]);
-    const tagName = match[0].slice(1).split(/[\s>]/)[0].toLowerCase();
+  for (const match of normalized.matchAll(/<(?:meta|video|source|link)\b[^>]*>/gi)) {
+    const tag = match[0];
+    const attrs = htmlAttributes(tag);
+    const tagName = tag.slice(1).split(/[\s>]/)[0].toLowerCase();
     const key = (attrs.property || attrs.name || attrs.itemprop || "").toLowerCase();
-    if (["og:video", "og:video:url", "og:video:secure_url", "twitter:player:stream", "contenturl"].includes(key)) add(attrs.content || attrs.src);
-    if (tagName === "video" || tagName === "source") add(attrs.src);
+    if (["og:video", "og:video:url", "og:video:secure_url", "twitter:player:stream", "contenturl"].includes(key)) {
+      add(attrs.content || attrs.src);
+    }
+    if (tagName === "video" || tagName === "source") {
+      add(attrs.src || attrs["data-src"] || attrs["data-video-url"] || attrs["data-original"]);
+    }
+    if (tagName === "link" && attrs.rel?.toLowerCase().split(/\s+/).includes("preload") && attrs.as?.toLowerCase() === "video") {
+      add(attrs.href);
+    }
     if (attrs.itemprop?.toLowerCase() === "contenturl") add(attrs.content || attrs.src);
+    for (const keyName of ["data-src", "data-video-url", "data-playback-url"]) add(attrs[keyName]);
   }
 
-  const jsonUrl = /["'](?:contentUrl|content_url|videoUrl|video_url|playbackUrl|playback_url)["']\s*:\s*["'](https?:\/\/[^"']+)["']/gi;
-  for (const match of normalized.matchAll(jsonUrl)) add(match[1]);
-  return candidates.slice(0, 8);
-}
+  for (const match of normalized.matchAll(/<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+    try {
+      const parsed = JSON.parse(decodeEntities(match[1]).trim());
+      const visit = (value, depth = 0) => {
+        if (!value || depth > 12) return;
+        if (Array.isArray(value)) { for (const item of value) visit(item, depth + 1); return; }
+        if (typeof value !== "object") return;
+        for (const [key, child] of Object.entries(value)) {
+          if (["contentUrl", "content_url", "videoUrl", "video_url", "playbackUrl", "playback_url"].includes(key)) {
+            if (typeof child === "string") add(child);
+            else if (child && typeof child === "object") add(child.url || child.contentUrl);
+          }
+          if (child && typeof child === "object") visit(child, depth + 1);
+        }
+      };
+      visit(parsed);
+    } catch { /* Ignore malformed structured data and continue with other hints. */ }
+  }
 
+  const jsonUrl = /["'](?:contentUrl|content_url|videoUrl|video_url|playbackUrl|playback_url|progressive_url)["']\s*:\s*["'](https?:\\?\/\\?\/[^"']+)["']/gi;
+  for (const match of normalized.matchAll(jsonUrl)) add(match[1].replace(/\\\//g, "/").replace(/\\u0026/gi, "&"));
+  return candidates.slice(0, 12);
+}
 async function readLimitedText(response, limit) {
   const length = Number(response.headers.get("content-length"));
   if (length > limit) throw new Error("The public page is too large to inspect safely.");
