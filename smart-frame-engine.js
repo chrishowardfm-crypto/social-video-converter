@@ -238,50 +238,63 @@ export function getSmartFramePlan(sourceWidth, sourceHeight, targetWidth, target
  * and Mediabunny VideoSample sources.
  */
 /**
- * Advanced AI fit: preserve every source pixel while using the detected
- * subject to position the proportionally scaled foreground in the available
- * canvas space. A softened cover layer fills the remaining canvas area.
- * The foreground is never stretched or cropped.
+ * Advanced AI smart crop.
+ *
+ * Fill the complete output canvas with one continuous, proportionate crop of
+ * the original frame. The on-device person track supplies the focal point so
+ * the crop follows the subject instead of blindly cropping from the center.
+ * No mirrored tiles, blurred panels, stretching, or synthetic pixels are used.
  */
-/**
- * Natural full-screen fit for free, on-device Advanced mode.
- * Keeps every source pixel proportionate and extends unused canvas with
- * reflected source-frame tiles rather than a blurred duplicate. This is
- * deterministic scene extension, not generative reconstruction.
- */
-export function drawAdvancedFitFrame(context, sourceWidth, sourceHeight, targetWidth, targetHeight, subject, draw) {
-  if (!context || typeof draw !== "function") throw new TypeError("A 2D context and frame drawing callback are required.");
-  const fit = getContainRect(sourceWidth, sourceHeight, targetWidth, targetHeight);
-  const spareX = targetWidth - fit.width, spareY = targetHeight - fit.height;
-  let x = fit.x, y = fit.y;
-  if (subject && Number.isFinite(subject.x) && Number.isFinite(subject.y)) {
-    const sx = clamp(subject.x, 0, 1) * fit.width, sy = clamp(subject.y, 0, 1) * fit.height;
-    if (spareX > 0) x = clamp(targetWidth / 2 - sx, 0, spareX);
-    if (spareY > 0) y = clamp(targetHeight / 2 - sy, 0, spareY);
+export function getAdvancedFramePlan(sourceWidth, sourceHeight, targetWidth, targetHeight, subject = null) {
+  if (!finitePositive(sourceWidth, sourceHeight, targetWidth, targetHeight)) {
+    throw new RangeError("Source and output dimensions must be positive finite numbers.");
   }
+  const targetRatio = targetWidth / targetHeight;
+  const sourceRatio = sourceWidth / sourceHeight;
+  const cropWidth = sourceRatio > targetRatio ? sourceHeight * targetRatio : sourceWidth;
+  const cropHeight = sourceRatio > targetRatio ? sourceHeight : sourceWidth / targetRatio;
+  const hasBounds = subject && [subject.left, subject.top, subject.right, subject.bottom].every(Number.isFinite);
+  const centerX = hasBounds ? clamp((subject.left + subject.right) / 2, 0, 1) * sourceWidth
+    : (Number.isFinite(subject?.x) ? clamp(subject.x, 0, 1) * sourceWidth : sourceWidth / 2);
+  let centerY = sourceHeight / 2;
+  if (hasBounds) {
+    const top = clamp(subject.top, 0, 1) * sourceHeight;
+    const bottom = clamp(subject.bottom, 0, 1) * sourceHeight;
+    const subjectHeight = Math.max(0, bottom - top);
+    // If a portrait subject must be reframed into a much wider canvas, bias
+    // the short vertical crop toward the head/upper torso, not the waist/feet.
+    const upperBodyFocus = subject.kind === "face-estimate" ? 0.28 : 0.32;
+    centerY = subjectHeight > cropHeight
+      ? top + subjectHeight * upperBodyFocus
+      : (top + bottom) / 2;
+  } else if (Number.isFinite(subject?.y)) {
+    centerY = clamp(subject.y, 0, 1) * sourceHeight;
+  }
+  const x = clamp(centerX - cropWidth / 2, 0, sourceWidth - cropWidth);
+  const y = clamp(centerY - cropHeight / 2, 0, sourceHeight - cropHeight);
+  return {
+    mode: "cover-crop",
+    reason: hasBounds ? "subject-aware-fill" : "center-fill-no-subject",
+    crop: { x, y, width: cropWidth, height: cropHeight },
+    focalPoint: { x: centerX / sourceWidth, y: centerY / sourceHeight }
+  };
+}
+
+export function drawAdvancedSmartCrop(context, sourceWidth, sourceHeight, targetWidth, targetHeight, subject, draw) {
+  if (!context || typeof draw !== "function") throw new TypeError("A 2D context and frame drawing callback are required.");
+  const plan = getAdvancedFramePlan(sourceWidth, sourceHeight, targetWidth, targetHeight, subject);
+  const crop = plan.crop;
   context.save();
   try {
     context.clearRect(0, 0, targetWidth, targetHeight);
-    context.fillStyle = "#101114"; context.fillRect(0, 0, targetWidth, targetHeight);
-    context.imageSmoothingEnabled = true; context.imageSmoothingQuality = "high";
-    const cols = Math.ceil(targetWidth / fit.width) + 2, rows = Math.ceil(targetHeight / fit.height) + 2;
-    const firstCol = Math.floor(-x / fit.width) - 1, firstRow = Math.floor(-y / fit.height) - 1;
-    for (let row = firstRow; row < firstRow + rows; row++) {
-      for (let col = firstCol; col < firstCol + cols; col++) {
-        if (row === 0 && col === 0) continue;
-        const tileX = x + col * fit.width, tileY = y + row * fit.height;
-        context.save();
-        try {
-          context.translate(tileX + (col % 2 ? fit.width : 0), tileY + (row % 2 ? fit.height : 0));
-          context.scale(col % 2 ? -1 : 1, row % 2 ? -1 : 1);
-          draw(context, 0, 0, sourceWidth, sourceHeight, 0, 0, fit.width, fit.height);
-        } finally { context.restore(); }
-      }
-    }
-    context.fillStyle = "rgba(0,0,0,0.12)"; context.fillRect(0, 0, targetWidth, targetHeight);
-    draw(context, 0, 0, sourceWidth, sourceHeight, x, y, fit.width, fit.height);
-  } finally { context.restore(); }
-  return { mode: "natural-fit", fit: { ...fit, x, y }, extension: "mirrored-source-edges", subjectAware: !!subject };
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = "high";
+    // Exactly one source draw: the selected crop fills the whole output.
+    draw(context, crop.x, crop.y, crop.width, crop.height, 0, 0, targetWidth, targetHeight);
+  } finally {
+    context.restore();
+  }
+  return plan;
 }
 
 export function drawSmartFrame(context, sourceWidth, sourceHeight, targetWidth, targetHeight, subject, draw) {
