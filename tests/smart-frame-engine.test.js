@@ -13,7 +13,7 @@ test("advanced AI fit draws the complete source proportionally and keeps it insi
   const calls = [];
   const context = {
     filter: "none",
-    save() {}, restore() {}, clearRect() {}, fillRect() {}
+    save() {}, restore() {}, clearRect() {}, fillRect() {}, translate() {}, scale() {}
   };
   const sourceWidth = 1920, sourceHeight = 1080, targetWidth = 1080, targetHeight = 1920;
   const result = drawAdvancedFitFrame(context, sourceWidth, sourceHeight, targetWidth, targetHeight,
@@ -25,7 +25,7 @@ test("advanced AI fit draws the complete source proportionally and keeps it insi
   assert.ok(dw <= targetWidth && dh <= targetHeight);
   assert.ok(dx >= 0 && dy >= 0 && dx + dw <= targetWidth && dy + dh <= targetHeight);
   assert.ok(Math.abs(dw / dh - sourceWidth / sourceHeight) < 1e-9);
-  assert.equal(result.mode, "advanced-fit");
+  assert.equal(result.mode, "natural-fit");
   assert.equal(result.subjectAware, true);
 });
 
