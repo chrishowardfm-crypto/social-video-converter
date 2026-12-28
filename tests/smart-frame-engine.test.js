@@ -24,6 +24,7 @@ test("advanced AI portrait-to-landscape crop fills one full frame and biases tow
   assert.ok(Math.abs(sw / sh - targetWidth / targetHeight) < 1e-9);
   assert.deepEqual([dx, dy, dw, dh], [0, 0, targetWidth, targetHeight]);
   assert.ok(result.crop.y < sourceHeight / 2, "portrait-to-landscape framing should favor upper-body content");
+  assert.ok(result.crop.y <= subjectBox.top * sourceHeight, "crop should retain the detected head/top boundary");
   assert.equal(result.mode, "cover-crop");
 });
 
