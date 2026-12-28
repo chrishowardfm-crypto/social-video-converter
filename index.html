@@ -77,7 +77,10 @@
             <label class="option-field"><span>Resolution</span><select id="resolution-select" aria-label="Output resolution"></select></label>
             <label class="option-field"><span>Output</span><select id="codec-select" aria-label="Output format"></select></label>
           </div>
-          <div class="framing-note"><span class="sparkle">✳</span><span><strong>Professional Smart Frame.</strong> The crop is calculated for your selected aspect ratio, follows the detected person smoothly, and protects the full subject. If a safe crop is not possible, the complete frame is preserved over a softened, full-bleed background. It preserves proportions and never stretches faces or objects. All analysis and processing stays on your device.</span></div>
+          <div class="options-row">
+            <label class="option-field"><span>Framing style</span><select id="ai-mode-select" aria-label="Framing style"><option value="smart-crop">Smart crop · fill by reframing</option><option value="natural-fit" selected>Natural full-screen fit · preserve whole scene</option></select></label>
+          </div>
+          <div class="framing-note"><span class="sparkle">✳</span><span><strong>Natural full-screen fit.</strong> Keeps the complete video proportionate and fills unused canvas with mirrored extensions of the original scene—not blurred side panels. This free, on-device method cannot invent unseen scenery, but avoids stretching, distorting, or cutting off the main picture.</span></div>
           <button id="convert-button" class="convert-button" type="button" disabled>
             <span>Make my video</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
           </button>
