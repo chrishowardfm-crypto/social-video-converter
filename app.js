@@ -1,5 +1,5 @@
 import { PLATFORMS, getFormatDimensions } from "./platforms.js";
-import { smoothSubjectTrack, interpolateSubject, drawSmartFrame } from "./smart-frame-engine.js?v=1";
+import { smoothSubjectTrack, interpolateSubject, drawSmartFrame, drawAdvancedFitFrame } from "./smart-frame-engine.js?v=2";
 
 
 const MAX_FILE_BYTES = 100 * 1024 * 1024;
@@ -47,6 +47,7 @@ const elements = {
   formatList: $("#format-list"),
   resolutionSelect: $("#resolution-select"),
   codecSelect: $("#codec-select"),
+  aiModeSelect: $("#ai-mode-select"),
   convertButton: $("#convert-button"),
   progressSection: $("#progress-section"),
   progressLabel: $("#progress-label"),
@@ -370,8 +371,10 @@ function extensionForMime(mime) {
 function createCanvasFrame(video, context, width, height, timestamp = video.currentTime) {
   const sourceWidth = video.videoWidth, sourceHeight = video.videoHeight;
   if (!sourceWidth || !sourceHeight) throw new Error("The source video has no readable frame dimensions.");
-  drawSmartFrame(context, sourceWidth, sourceHeight, width, height, interpolateSubject(state.subjectTrack, timestamp),
-    (target, sx, sy, sw, sh, dx, dy, dw, dh) => target.drawImage(video, sx, sy, sw, sh, dx, dy, dw, dh));
+  const subject = interpolateSubject(state.subjectTrack, timestamp);
+  const draw = (target, sx, sy, sw, sh, dx, dy, dw, dh) => target.drawImage(video, sx, sy, sw, sh, dx, dy, dw, dh);
+  if (elements.aiModeSelect?.value === "natural-fit") drawAdvancedFitFrame(context, sourceWidth, sourceHeight, width, height, subject, draw);
+  else drawSmartFrame(context, sourceWidth, sourceHeight, width, height, subject, draw);
 }
 function makeCanvasFrame(video, context, width, height) {
   createCanvasFrame(video, context, width, height, video.currentTime);
@@ -806,6 +809,7 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
       width,
       height,
       subjectTrack: state.subjectTrack,
+      framingMode: elements.aiModeSelect?.value || "smart-crop",
       platform: { name: platform.name },
       format: { name: format.name, ratio: format.ratio },
       writable: state.outputWritable || null
