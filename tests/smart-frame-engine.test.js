@@ -49,12 +49,12 @@ test("destination ratio gets a source-bounded crop that keeps the detected subje
   assert.ok(plan.crop.width / plan.crop.height < 1);
 });
 
-test("oversized subject uses a subject-biased fill crop by default", () => {
+test("16:9 landscape output preserves oversized portrait subjects proportionally", () => {
   const plan = getSmartFramePlan(1080, 1920, 1920, 1080, tallSubject);
-  assert.equal(plan.mode, "crop");
-  assert.equal(plan.reason, "subject-exceeds-crop-window-fill");
-  assert.ok(plan.crop.y > 0);
-  assert.ok(plan.crop.width / plan.crop.height > 1);
+  assert.equal(plan.mode, "contain");
+  assert.equal(plan.reason, "wide-16x9-fit-source");
+  assert.equal(plan.crop, null);
+  assert.ok(plan.fit.width <= 1920 && plan.fit.height <= 1080);
 });
 
 test("smart fallback fills the destination when subject tracking is missing", () => {
@@ -67,23 +67,23 @@ test("smart fallback fills the destination when subject tracking is missing", ()
   assert.ok(plan.crop.y + plan.crop.height <= 1080);
 });
 
-test("smart fallback biases the crop toward an unsafe or oversized subject", () => {
+test("16:9 fallback keeps the full source when subject tracking is unsafe", () => {
   const plan = getSmartFramePlan(1080, 1920, 1920, 1080, tallSubject);
-  assert.equal(plan.mode, "crop");
-  assert.equal(plan.reason, "subject-exceeds-crop-window-fill");
-  assert.ok(plan.crop.y > 0);
-  assert.ok(plan.crop.x >= 0 && plan.crop.x + plan.crop.width <= 1080);
+  assert.equal(plan.mode, "contain");
+  assert.equal(plan.reason, "wide-16x9-fit-source");
+  assert.equal(plan.crop, null);
 });
 
 test("invalid subject bounds use the safe fill fallback", () => {
   assert.equal(getSmartFramePlan(1920,1080,1080,1920,{left:0.8,right:0.2,top:0,bottom:1}).mode, "crop");
 });
 
-test("subjects touching a source edge remain crop-safe when the crop retains that edge", () => {
+test("matching 16:9 source keeps edge-touching subjects without cropping", () => {
   const edgeSubject = {left:0,right:.22,top:.12,bottom:.88,x:.11,y:.5,width:.22,height:.76,area:.1672};
   const plan = getSmartFramePlan(1920,1080,1920,1080,edgeSubject);
-  assert.equal(plan.mode,"crop");
-  assert.equal(plan.crop.x,0);
+  assert.equal(plan.mode,"contain");
+  assert.equal(plan.reason,"wide-16x9-fit-source");
+  assert.equal(plan.crop,null);
 });
 
 test("cover backdrop reaches all target edges without changing source aspect ratio", () => {
