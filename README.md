@@ -39,6 +39,10 @@ Professional Smart Frame uses MediaPipe Pose Landmarker to estimate visible huma
 
 Public video-page imports are handled by the same-origin Cloudflare Pages Function at `/api/import`, so the visitor's browser does not need CORS permission from the source host. The resolver accepts direct public video files and searches Open Graph/Twitter metadata, HTML5 video/source tags, video preloads, common lazy-load attributes, JSON-LD structured data and common public player-configuration fields for openly exposed media URLs. It validates candidate URLs and skips adaptive/protected HLS and DASH manifests. It does not run a downloader binary, execute page JavaScript, sign in, or bypass DRM, paywalls or platform restrictions. Some Instagram, TikTok, Snapchat and Facebook posts may work when their page exposes a public media URL; many will not. YouTube watch-page downloading is deliberately not supported. The resolver streams media and enforces a 500 MB ceiling, but the source platform can block requests, require a session, or change its page format. Only import videos you own or are authorized to use.
 
+## Public link-import resolver tests
+
+Run `npm test` to execute the repository syntax checks and Node test suite, including focused tests for public media URL discovery, JSON-LD metadata, lazy-loaded sources, URL safety filtering and duplicate limits.
+
 ## Deploy
 
 Follow the step-by-step [Cloudflare Pages deployment guide](./docs/cloudflare-pages-deployment.md). The app can be deployed to GitHub Pages or Cloudflare Pages at no hosting cost within free-tier allowances. The new `/api/import` public-page resolver requires Cloudflare Pages Functions and therefore works on the Cloudflare Pages deployment, not on GitHub Pages. It currently keeps the existing no-build JavaScript interface; a React/Vite/TypeScript migration is not part of this change. HTTPS is required for modern browser media APIs. No database, account system or video-storage service is required for local conversion.
