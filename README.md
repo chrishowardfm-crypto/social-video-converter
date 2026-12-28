@@ -1,6 +1,6 @@
 # Reframe
 
-A no-login social video resizer. Local conversion and one automatic subject-aware framing system run in your browser by default. The source video stays on your device.
+A no-login social video resizer. All video conversion and automatic subject-aware framing run locally in the visitor’s browser. Source videos are never sent to a Reframe server or the optional FFmpeg backend.
 
 ## Run locally
 
@@ -50,4 +50,4 @@ Official platform and competitor pages could not be fetched in the implementatio
 
 The browser pipeline can export MP4/H.264, MOV/H.264, WebM/VP9, WebM/AV1, MKV/VP9, MKV/AV1, and WAV audio-only files. Video codecs are provided by the browser's WebCodecs implementation; AV1/VP9/H.264 availability varies by browser, OS, hardware and codec profile. If a selected codec cannot be initialized, conversion fails with a fallback recommendation rather than producing a mislabeled file. WAV extraction uses the browser media decoder and PCM output. MP3 and GIF are not exposed as options yet: MP3 needs an encoder polyfill where WebCodecs does not provide one, and GIF needs a separate palette-optimized animation pipeline. These formats should not be offered as if they were supported until those paths are implemented and tested.
 
-The 500 MB limit is an input acceptance ceiling, not a promise that every 500 MB file will convert on every phone. The app uses local workers and direct-to-disk streaming where the File System Access API is available. On browsers without that API, the completed output is held in memory; on low-memory devices, use shorter clips or lower resolutions. Local browser processing scales per user's device rather than sharing one server-side encoding queue. The optional URL-import/backend service still has its own configured concurrency and infrastructure limits.
+The 500 MB limit is an input acceptance ceiling, not a promise that every 500 MB file will convert on every phone. The app uses local workers and direct-to-disk streaming where the File System Access API is available. On browsers without that API, the completed output is held in memory; on low-memory devices, use shorter clips or lower resolutions. Local browser processing scales per user's device rather than sharing one server-side encoding queue. Direct URL imports, when used, are fetched by the visitor’s browser subject to the source host’s CORS rules. The browser application does not call the optional FFmpeg backend for imports or conversion. There is no server-side conversion fallback: if a device or browser cannot process a video, the app explains the limitation and asks the visitor to use a more capable computer or reduce the video demands.
