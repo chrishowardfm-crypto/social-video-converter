@@ -719,15 +719,15 @@ async function generateAdvancedBackground(video, width, height, jobId) {
     state.cancelOutpaint = cancelOutpaint;
     worker.onmessage = (event) => {
       const data = event.data || {};
+      if (data.type === "status") {
+        elements.progressLabel.textContent = "Expanding the scene with AI";
+        elements.progressSubtext.textContent = data.message || "Running the model locally on your device.";
+        return;
+      }
       if (data.jobId !== jobId || jobId !== state.jobId) {
         data.bitmap?.close?.();
         finish();
         reject(new Error("Conversion cancelled"));
-        return;
-      }
-      if (data.type === "status") {
-        elements.progressLabel.textContent = "Expanding the scene with AI";
-        elements.progressSubtext.textContent = data.message || "Running the model locally on your device.";
         return;
       }
       if (data.type === "complete") {
