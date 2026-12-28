@@ -8,7 +8,7 @@
     <title>reframe — social video, made simple</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./styles.css?v=6" />
-    <script type="module" src="./app.js?v=26"></script>
+    <script type="module" src="./app.js?v=27"></script>
   </head>
   <body>
     <header class="topbar">
@@ -78,7 +78,7 @@
             <label class="option-field"><span>Output</span><select id="codec-select" aria-label="Output format"></select></label>
           </div>
           <div class="options-row">
-            <label class="option-field"><span>AI framing mode</span><select id="ai-mode-select" aria-label="AI framing mode"><option value="standard" selected>Standard AI · current framing</option><option value="advanced" selected>Advanced AI · natural full-screen fit (free)</option></select></label>
+            <label class="option-field"><span>AI framing mode</span><select id="ai-mode-select" aria-label="AI framing mode"><option value="standard" selected>Standard AI · current framing</option><option value="advanced">Advanced AI · full-screen smart crop</option></select></label>
           </div>
           <button id="convert-button" class="convert-button" type="button" disabled>
             <span>Make my video</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
@@ -125,7 +125,7 @@
       <button id="close-privacy" class="dialog-close" type="button" aria-label="Close">×</button>
       <div class="eyebrow"><span class="eyebrow-line"></span>PRIVACY & LIMITS</div>
       <h2>Your video stays yours.</h2>
-      <p>Standard AI mode keeps the existing Smart Frame behavior, including subject-aware cropping for portrait and square destinations. Advanced AI mode keeps the entire source picture visible and proportionate, uses subject position to place it within available space, and fills remaining canvas with crisp mirrored source-frame extensions instead of blurred panels. This free local technique cannot generate unseen scenery. It never stretches or crops the foreground picture. Both modes run locally in your browser.</p>
+      <p>Standard AI mode keeps the existing Smart Frame behavior. Advanced AI mode uses on-device person tracking to choose a subject-aware crop, then scales that single continuous crop proportionately to fill the entire selected output frame. It removes the mirrored panels and duplicated imagery from the previous version. No stretching, blurred backgrounds, black bars, or synthetic scenery are added. For very different source and output aspect ratios, some of the original frame must be cropped to fill the screen; AI tracking prioritizes keeping the main person visible. Both modes run locally in your browser.</p>
       <p>All video conversion happens only on your computer in background workers using Mediabunny and WebCodecs to decode, resize and encode frames locally. Reframe never uploads your video to its FFmpeg backend or switches to server-side conversion. Before starting, the app checks that your browser has the required local processing APIs and that the selected video encoder supports the chosen output size. It also uses approximate device-memory and processor hints to warn about clearly demanding workloads; these hints cannot guarantee performance, which still depends on the computer, browser, video and selected settings. If the computer cannot complete the job, you will be asked to use a more powerful computer or reduce the video demands. For source videos of 40 MB or more, supported browsers offer a save-location prompt and stream the MP4 directly to disk to reduce memory use. Smaller exports and browsers without direct file saving use browser memory. Hardware acceleration is requested when available. Speed depends on your device, browser, source codec, video length and output resolution. Keep this tab open until the download is ready.</p>
       <p>Link import supports direct, publicly accessible HTTPS video files. Social-media post pages, private content, DRM-protected media and paywalled sources are not extracted or bypassed. Platform imports require official, authorized integrations. Never paste a link you aren’t authorized to use.</p>
       <button id="privacy-done" class="convert-button dialog-done" type="button">Got it</button>
