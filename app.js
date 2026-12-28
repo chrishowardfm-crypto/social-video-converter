@@ -307,37 +307,51 @@ async function importDirectUrl(rawUrl) {
   try {
     url = new URL(rawUrl);
   } catch {
-    showError("Enter a complete direct video URL, starting with https://.");
+    showError("Enter a complete public video or post URL, starting with https://.");
     return;
   }
-  if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) {
-    showError("Only public HTTP or HTTPS video URLs are supported. URLs with embedded credentials are not allowed.");
+  if (url.protocol !== "https:" || url.username || url.password) {
+    showError("Use a public HTTPS link without embedded login credentials.");
     return;
   }
   if (isPrivateOrLocalHost(url.hostname)) {
-    showError("Local and private-network addresses aren’t accepted. Use a publicly accessible video URL.");
+    showError("Local and private-network addresses aren’t accepted. Use a public video or post link.");
     return;
   }
-  // Some legitimate CDN links use opaque paths or signed query strings.
-  // Validate the response MIME type after fetching instead of requiring a file suffix.
+  if (url.hostname === "youtube.com" || url.hostname.endsWith(".youtube.com") || url.hostname === "youtu.be") {
+    showError("YouTube watch-page downloads aren’t supported. YouTube does not provide this tool with an authorized public video-file download endpoint. If you own the video, use your original file or an authorized export, then upload it here.");
+    return;
+  }
+
   elements.importButton.disabled = true;
-  elements.importButton.setAttribute("aria-label", "Importing video");
+  elements.importButton.setAttribute("aria-label", "Importing public video");
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 45_000);
+  const timeout = setTimeout(() => controller.abort(), 90_000);
   try {
-    const response = await fetch(url.href, { mode: "cors", credentials: "omit", redirect: "follow", signal: controller.signal });
-    if (!response.ok) throw new Error(`The video host returned HTTP ${response.status}.`);
-    const responseType = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
-    if (responseType && !responseType.startsWith("video/") && responseType !== "application/octet-stream" && responseType !== "binary/octet-stream") {
-      throw new Error("The link points to a web page or unsupported file, not a video.");
+    const endpoint = new URL("/api/import", window.location.origin);
+    endpoint.searchParams.set("url", url.href);
+    const response = await fetch(endpoint.href, {
+      method: "GET",
+      credentials: "same-origin",
+      signal: controller.signal,
+      headers: { Accept: "video/*,application/octet-stream,application/json" },
+    });
+    if (!response.ok) {
+      let message = "Couldn’t retrieve a video from that public page.";
+      try {
+        const data = await response.json();
+        if (data?.error) message = data.error;
+      } catch {}
+      throw new Error(message);
     }
-    const finalUrl = new URL(response.url || url.href);
-    const inferredType = videoMimeFromUrl(finalUrl) || videoMimeFromUrl(url);
-    const type = responseType?.startsWith("video/") ? responseType : inferredType || "video/mp4";
+    const responseType = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+    if (!responseType?.startsWith("video/") && responseType !== "application/octet-stream") {
+      throw new Error("The page did not expose a supported downloadable video. It may require login or block public media access.");
+    }
     const declaredLength = Number(response.headers.get("content-length"));
-    if (declaredLength > MAX_FILE_BYTES) throw new Error("This link's video is larger than the 500 MB limit.");
+    if (declaredLength > MAX_FILE_BYTES) throw new Error("This video is larger than the 500 MB limit.");
     const reader = response.body?.getReader();
-    if (!reader) throw new Error("The browser couldn’t read this link. Try downloading the video and choosing it from your device.");
+    if (!reader) throw new Error("Your browser couldn’t read the imported video. Try uploading the original file instead.");
     const chunks = [];
     let received = 0;
     while (true) {
@@ -346,26 +360,28 @@ async function importDirectUrl(rawUrl) {
       received += value.byteLength;
       if (received > MAX_FILE_BYTES) {
         await reader.cancel();
-        throw new Error("This link's video is larger than the 500 MB limit.");
+        throw new Error("This video is larger than the 500 MB limit.");
       }
       chunks.push(value);
     }
-    const fileName = fileNameFromUrl(finalUrl) || fileNameFromUrl(url) || `imported-video.${extensionForMime(type)}`;
-    const file = new File(chunks, fileName, { type });
+    if (!received) throw new Error("The public page returned an empty video.");
+    const disposition = response.headers.get("content-disposition") || "";
+    const match = disposition.match(/filename="?([^";]+)"?/i);
+    const safeName = match?.[1]?.replace(/[\\\\/:*?"<>|]/g, "_");
+    const fileName = safeName || `imported-video.${extensionForMime(responseType)}`;
+    const file = new File(chunks, fileName, { type: responseType });
     await loadFile(file);
     elements.urlInput.value = "";
   } catch (error) {
     if (error.name === "AbortError") {
-      showError("The link took too long to respond. Try a smaller file or download it to your device first.");
-    } else if (error instanceof TypeError) {
-      showError("This video host blocks browser access (CORS). Download the video if you’re authorized, then choose the file from your device.");
+      showError("The page took too long to provide its video. Try another public link or upload the original file.");
     } else {
-      showError(error.message || "Couldn’t import that video URL.");
+      showError(error.message || "Couldn’t import that public video link.");
     }
   } finally {
     clearTimeout(timeout);
     elements.importButton.disabled = false;
-    elements.importButton.setAttribute("aria-label", "Import video URL");
+    elements.importButton.setAttribute("aria-label", "Import public video link");
   }
 }
 

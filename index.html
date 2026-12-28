@@ -8,7 +8,7 @@
     <title>reframe — social video, made simple</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./styles.css?v=6" />
-    <script type="module" src="./app.js?v=28"></script>
+    <script type="module" src="./app.js?v=29"></script>
   </head>
   <body>
     <header class="topbar">
@@ -34,7 +34,7 @@
       <section class="workspace" aria-label="Video converter">
         <div class="step-heading">
           <span class="step-number">01</span>
-          <div><h2>Start with a video</h2><p>Choose a file or paste a direct video link</p></div>
+          <div><h2>Start with a video</h2><p>Choose a file or paste a public video-page link</p></div>
         </div>
         <div class="source-grid">
           <div id="drop-zone" class="drop-zone" tabindex="0" role="button" aria-label="Choose a video or drop it here">
@@ -46,14 +46,14 @@
           </div>
           <div class="url-box">
             <div class="url-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.7 1.7"/><path d="M14 10.5a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 19.2l1.7-1.7"/></svg></div>
-            <h3>Have a direct link?</h3>
-            <p>Use a public video file URL. The host must allow browser access (CORS).</p>
+            <h3>Have a public video link?</h3>
+            <p>Paste a public video or social-media post link. We’ll look for an openly accessible video file.</p>
             <form id="url-form" class="url-form">
-              <label class="sr-only" for="video-url">Direct video URL</label>
-              <input id="video-url" type="url" inputmode="url" placeholder="https://example.com/video.mp4" autocomplete="url" />
-              <button id="import-button" class="icon-button" type="submit" aria-label="Import video URL"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+              <label class="sr-only" for="video-url">Public video or post URL</label>
+              <input id="video-url" type="url" inputmode="url" placeholder="https://www.tiktok.com/@creator/video/..." autocomplete="url" />
+              <button id="import-button" class="icon-button" type="submit" aria-label="Import public video link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
             </form>
-            <div class="url-footnote">Social post pages and protected videos aren’t direct file links and aren’t supported here.</div>
+            <div class="url-footnote">Public posts are supported only when the platform exposes a downloadable video. Private, login-only, DRM-protected and unsupported posts cannot be imported.</div>
           </div>
         </div>
 
@@ -111,7 +111,7 @@
       </section>
 
       <section class="how-it-works">
-        <div class="how-item"><span class="how-number">01</span><strong>Add a video</strong><p>Pick a file from your device or import a direct link.</p></div>
+        <div class="how-item"><span class="how-number">01</span><strong>Add a video</strong><p>Pick a file from your device or import a public video-page link.</p></div>
         <div class="how-item"><span class="how-number">02</span><strong>Choose your post</strong><p>We’ll size it to a platform’s recommended frame.</p></div>
         <div class="how-item"><span class="how-number">03</span><strong>Download & share</strong><p>Preview your converted video, then save it.</p></div>
       </section>
@@ -128,7 +128,7 @@
       <h2>Your video stays yours.</h2>
       <p>Standard AI mode keeps the existing Smart Frame behavior. Advanced AI mode uses on-device person tracking to choose a subject-aware crop, then scales that single continuous crop proportionately to fill the entire selected output frame. It removes the mirrored panels and duplicated imagery from the previous version. No stretching, blurred backgrounds, black bars, or synthetic scenery are added. For very different source and output aspect ratios, some of the original frame must be cropped to fill the screen; AI tracking prioritizes keeping the main person visible. Both modes run locally in your browser.</p>
       <p>All video conversion happens only on your computer in background workers using Mediabunny and WebCodecs to decode, resize and encode frames locally. Reframe never uploads your video to its FFmpeg backend or switches to server-side conversion. Before starting, the app checks that your browser has the required local processing APIs and that the selected video encoder supports the chosen output size. It also uses approximate device-memory and processor hints to warn about clearly demanding workloads; these hints cannot guarantee performance, which still depends on the computer, browser, video and selected settings. If the computer cannot complete the job, you will be asked to use a more powerful computer or reduce the video demands. For source videos of 40 MB or more, supported browsers offer a save-location prompt and stream the MP4 directly to disk to reduce memory use. Smaller exports and browsers without direct file saving use browser memory. Hardware acceleration is requested when available. Speed depends on your device, browser, source codec, video length and output resolution. Keep this tab open until the download is ready.</p>
-      <p>Link import supports direct, publicly accessible HTTPS video files. Social-media post pages, private content, DRM-protected media and paywalled sources are not extracted or bypassed. Platform imports require official, authorized integrations. Never paste a link you aren’t authorized to use.</p>
+      <p>Link import uses a same-origin Cloudflare Pages Function to look for openly exposed video files on public pages and stream them into your browser. It does not use browser CORS access to the source host. Platform pages may block automated access or require authentication; YouTube links are not downloadable through this tool. Private content, DRM-protected media and paywalled sources are not extracted or bypassed. Import only videos you own or are authorized to use.</p>
       <button id="privacy-done" class="convert-button dialog-done" type="button">Got it</button>
     </dialog>
   </body>
