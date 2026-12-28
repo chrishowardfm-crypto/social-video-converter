@@ -266,33 +266,6 @@ async function importDirectUrl(rawUrl) {
     showError("Local and private-network addresses aren’t accepted. Use a publicly accessible video URL.");
     return;
   }
-  if (API_BASE) {
-    elements.importButton.disabled = true;
-    elements.importButton.setAttribute("aria-label", "Importing video");
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 120_000);
-    try {
-      const response = await fetch(API_BASE + "/api/import?url=" + encodeURIComponent(url.href), { signal: controller.signal });
-      if (!response.ok) {
-        const detail = await response.json().catch(() => ({}));
-        throw new Error(detail.error || "The video service could not import that URL.");
-      }
-      const blob = await response.blob();
-      if (!blob.size || blob.size > MAX_FILE_BYTES) throw new Error("The imported video is empty or larger than the 500 MB limit.");
-      const disposition = response.headers.get("content-disposition") || "";
-      const filenameMatch = disposition.match(/filename="([^"]+)"/i);
-      const filename = filenameMatch?.[1] || "imported-video.mp4";
-      await loadFile(new File([blob], filename, { type: blob.type || "video/mp4" }));
-      elements.urlInput.value = "";
-    } catch (error) {
-      showError(error.name === "AbortError" ? "The video import timed out. Try a smaller direct video file." : error.message || "Could not import that video URL.");
-    } finally {
-      clearTimeout(timeoutId);
-      elements.importButton.disabled = false;
-      elements.importButton.setAttribute("aria-label", "Import video URL");
-    }
-    return;
-  }
   // Some legitimate CDN links use opaque paths or signed query strings.
   // Validate the response MIME type after fetching instead of requiring a file suffix.
   elements.importButton.disabled = true;
@@ -845,6 +818,42 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
   });
 }
 
+function getLocalCapacityIssue(file, video, width, height) {
+  const memoryGb = Number(navigator.deviceMemory) || 0;
+  const cpuCores = Number(navigator.hardwareConcurrency) || 0;
+  const duration = Number(video.duration) || 0;
+  const pixels = width * height;
+  const sizeMb = file.size / (1024 * 1024);
+
+  // Browser hardware details are approximate. Only block combinations that are
+  // clearly demanding on devices reporting very limited resources.
+  const veryLowMemory = memoryGb > 0 && memoryGb <= 2;
+  const lowMemory = memoryGb > 0 && memoryGb <= 4;
+  const lowCpu = cpuCores > 0 && cpuCores <= 2;
+
+  if (veryLowMemory && (sizeMb > 100 || duration > 300 || pixels > 1280 * 720)) {
+    return "This computer appears to have very limited memory for this video. Reframe converts videos entirely on your device, and this video may overwhelm it. Please try a more powerful computer, or use a shorter, smaller video at a lower resolution.";
+  }
+  if (lowMemory && (sizeMb > 300 || duration > 900 || pixels > 1920 * 1080)) {
+    return "This computer may not have enough memory to convert this video at the selected settings. Please use a more powerful computer, or choose a shorter video and a lower output resolution.";
+  }
+  if (lowCpu && (sizeMb > 150 || duration > 600 || pixels > 1920 * 1080)) {
+    return "This computer has limited processing capacity for this video. Please use a more powerful computer, or try a shorter video at a lower resolution.";
+  }
+  return "";
+}
+
+function explainLocalConversionFailure(error) {
+  const detail = String(error?.message || "").toLowerCase();
+  if (/memory|out of memory|allocation|quota|heap|buffer.*large|cannot allocate/.test(detail)) {
+    return "Your computer ran out of available memory while converting this video. Reframe does not send videos to a server for conversion. Please use a computer with more RAM, close other applications and browser tabs, or try a shorter video at a lower resolution.";
+  }
+  if (/encoder|decoder|codec|unsupported|not supported|hardware|webcodecs|offscreen/.test(detail)) {
+    return "This browser or computer does not support the video processing features required for this export. Reframe only converts videos on your device; it will not switch to a server. Please try an up-to-date Chrome or Edge browser on a more powerful computer, or choose a supported output format.";
+  }
+  return "Your computer or browser could not complete this local video conversion. Reframe does not use a server-side FFmpeg fallback. Please try a more powerful computer, close other applications, or use a shorter video at a lower resolution. Technical detail: " + (error?.message || "Unknown conversion error.");
+}
+
 async function convertVideo() {
   clearError();
   const jobId = ++state.jobId;
@@ -863,6 +872,11 @@ async function convertVideo() {
   const { width, height } = getFormatDimensions(format, resolution);
   if (width * height > 3840 * 2160) {
     showError("That output size is too large for this converter. Choose a lower resolution.");
+    return;
+  }
+  const capacityIssue = getLocalCapacityIssue(state.file, elements.sourcePreview, width, height);
+  if (capacityIssue) {
+    showError(capacityIssue);
     return;
   }
   abortDiskOutput();
@@ -902,7 +916,7 @@ async function convertVideo() {
   } catch (error) {
     abortDiskOutput();
     if (!state.cancelled && jobId === state.jobId) {
-      showError(error.message || "The browser could not complete this video conversion.");
+      showError(explainLocalConversionFailure(error));
       state.conversion = null;
       resetProcessingUI();
     }
