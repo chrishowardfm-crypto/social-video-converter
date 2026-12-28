@@ -80,20 +80,19 @@ export function extractMediaCandidates(html, pageUrl) {
     .replace(/&amp;/gi, "&");
   const add = (value) => {
     if (!value || typeof value !== "string") return;
-    const cleaned = decodeEntities(value.trim()).replace(/^\\u003[fF]/, "?");
+    const cleaned = decodeEntities(value.trim());
     if (!cleaned || /^(?:data|blob|javascript):/i.test(cleaned)) return;
     try {
       const url = validateUrl(new URL(cleaned, pageUrl).href);
-      if (/\\.m3u8(?:$|[?#])/i.test(url.href) || /\\.mpd(?:$|[?#])/i.test(url.href)) return;
+      if (/\.m3u8(?:$|[?#])/i.test(url.href) || /\.mpd(?:$|[?#])/i.test(url.href)) return;
       if (!candidates.includes(url.href)) candidates.push(url.href);
     } catch {}
   };
 
-  // Standard Open Graph, Twitter, HTML5 video and preload declarations.
-  for (const match of normalized.matchAll(/<(?:meta|video|source|link)\\b[^>]*>/gi)) {
+  for (const match of normalized.matchAll(/<(?:meta|video|source|link)\b[^>]*>/gi)) {
     const tag = match[0];
     const attrs = htmlAttributes(tag);
-    const tagName = tag.slice(1).split(/[\\s>]/)[0].toLowerCase();
+    const tagName = tag.slice(1).split(/[\s>]/)[0].toLowerCase();
     const key = (attrs.property || attrs.name || attrs.itemprop || "").toLowerCase();
     if (["og:video", "og:video:url", "og:video:secure_url", "twitter:player:stream", "contenturl"].includes(key)) {
       add(attrs.content || attrs.src);
@@ -101,15 +100,14 @@ export function extractMediaCandidates(html, pageUrl) {
     if (tagName === "video" || tagName === "source") {
       add(attrs.src || attrs["data-src"] || attrs["data-video-url"] || attrs["data-original"]);
     }
-    if (tagName === "link" && attrs.rel?.toLowerCase().split(/\\s+/).includes("preload") && attrs.as?.toLowerCase() === "video") {
+    if (tagName === "link" && attrs.rel?.toLowerCase().split(/\s+/).includes("preload") && attrs.as?.toLowerCase() === "video") {
       add(attrs.href);
     }
     if (attrs.itemprop?.toLowerCase() === "contenturl") add(attrs.content || attrs.src);
     for (const keyName of ["data-src", "data-video-url", "data-playback-url"]) add(attrs[keyName]);
   }
 
-  // Parse structured metadata instead of relying only on regex over minified JSON.
-  for (const match of normalized.matchAll(/<script\\b[^>]*type\\s*=\\s*["']application\\/ld\\+json["'][^>]*>([\\s\\S]*?)<\\/script>/gi)) {
+  for (const match of normalized.matchAll(/<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
     try {
       const parsed = JSON.parse(decodeEntities(match[1]).trim());
       const visit = (value, depth = 0) => {
@@ -121,17 +119,15 @@ export function extractMediaCandidates(html, pageUrl) {
             if (typeof child === "string") add(child);
             else if (child && typeof child === "object") add(child.url || child.contentUrl);
           }
-          if (key === "video" || key === "subjectOf" || key === "@graph" || key === "associatedMedia") visit(child, depth + 1);
-          else if (child && typeof child === "object") visit(child, depth + 1);
+          if (child && typeof child === "object") visit(child, depth + 1);
         }
       };
       visit(parsed);
     } catch { /* Ignore malformed structured data and continue with other hints. */ }
   }
 
-  // Common serialized player configuration keys; candidate URLs must still pass HTTPS validation.
-  const jsonUrl = /["'](?:contentUrl|content_url|videoUrl|video_url|playbackUrl|playback_url|progressive_url)["']\\s*:\\s*["'](https?:\\\\?\\/\\\\?\\/[^"']+)["']/gi;
-  for (const match of normalized.matchAll(jsonUrl)) add(match[1].replace(/\\\\\\//g, "/").replace(/\\\\u0026/gi, "&"));
+  const jsonUrl = /["'](?:contentUrl|content_url|videoUrl|video_url|playbackUrl|playback_url|progressive_url)["']\s*:\s*["'](https?:\\?\/\\?\/[^"']+)["']/gi;
+  for (const match of normalized.matchAll(jsonUrl)) add(match[1].replace(/\\\//g, "/").replace(/\\u0026/gi, "&"));
   return candidates.slice(0, 12);
 }
 async function readLimitedText(response, limit) {
