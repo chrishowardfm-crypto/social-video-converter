@@ -29,11 +29,11 @@ async function loadSession() {
     const options = { extra: { session: { disable_quant_qdq: "1" } }, graphOptimizationLevel: "all" };
     try {
       self.postMessage({ type: "status", message: "Starting local GPU inference…" });
-      return await ort.InferenceSession.create(new Uint8Array(model), { ...options, executionProviders: ["webgpu"] });
+      return await ort.InferenceSession.create(new Uint8Array(model.slice(0)), { ...options, executionProviders: ["webgpu"] });
     } catch (gpuError) {
       self.postMessage({ type: "status", message: "WebGPU is unavailable; trying slower local CPU inference…" });
       try {
-        return await ort.InferenceSession.create(new Uint8Array(model), { ...options, executionProviders: ["wasm"] });
+        return await ort.InferenceSession.create(new Uint8Array(model.slice(0)), { ...options, executionProviders: ["wasm"] });
       } catch (cpuError) {
         throw new Error("This browser could not run the local AI model. Try a current desktop browser on a more capable computer. " + (cpuError?.message || gpuError?.message || ""));
       }
