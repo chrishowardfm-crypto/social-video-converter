@@ -318,7 +318,7 @@ async function importDirectUrl(rawUrl) {
     showError("Local and private-network addresses aren’t accepted. Use a public video or post link.");
     return;
   }
-  if (/(^|\\.)youtube\\.com$/i.test(url.hostname) || /(^|\\.)youtu\\.be$/i.test(url.hostname)) {
+  if (url.hostname === "youtube.com" || url.hostname.endsWith(".youtube.com") || url.hostname === "youtu.be") {
     showError("YouTube watch-page downloads aren’t supported. YouTube does not provide this tool with an authorized public video-file download endpoint. If you own the video, use your original file or an authorized export, then upload it here.");
     return;
   }
