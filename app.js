@@ -21,6 +21,7 @@ const state = {
   subjectTrack: [],
   advancedBackground: null,
   outpaintWorker: null,
+  cancelOutpaint: null,
   analysisWorker: null,
   cancelAnalysisWorker: null,
   outputFileHandle: null,
@@ -712,7 +713,10 @@ async function generateAdvancedBackground(video, width, height, jobId) {
       settled = true;
       worker.terminate();
       if (state.outpaintWorker === worker) state.outpaintWorker = null;
+      if (state.cancelOutpaint === cancelOutpaint) state.cancelOutpaint = null;
     };
+    const cancelOutpaint = () => { finish(); reject(new Error("Conversion cancelled")); };
+    state.cancelOutpaint = cancelOutpaint;
     worker.onmessage = (event) => {
       const data = event.data || {};
       if (data.jobId !== jobId || jobId !== state.jobId) {
@@ -1069,7 +1073,8 @@ function cancelConversion() {
   state.jobId += 1;
   state.advancedBackground?.bitmap?.close?.();
   state.advancedBackground = null;
-  if (state.outpaintWorker) { state.outpaintWorker.terminate(); state.outpaintWorker = null; }
+  if (state.cancelOutpaint) state.cancelOutpaint();
+  else if (state.outpaintWorker) { state.outpaintWorker.terminate(); state.outpaintWorker = null; }
   state.cancelled = true;
   abortDiskOutput();
   if (state.cancelAnalysisWorker) state.cancelAnalysisWorker();
