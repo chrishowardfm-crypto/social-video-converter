@@ -1,5 +1,6 @@
 import * as mediaModule from "https://esm.sh/mediabunny@1.66.8";
-import { drawSmartFrame, drawAdvancedSmartCrop, interpolateSubject } from "./smart-frame-engine.js?v=8";
+import { drawSmartFrame, interpolateSubject } from "./smart-frame-engine.js?v=8";
+import { drawAdvancedExpandedFrame } from "./local-outpaint.js?v=1";
 
 let activeJob = null;
 let activeConversion = null;
@@ -16,7 +17,7 @@ self.onmessage = async (event) => {
   }
   if (message.type !== "convert") return;
 
-  const { jobId, file, width, height, subjectTrack, platform, format, outputChoice = "mp4-avc", framingMode = "standard", writable } = message;
+  const { jobId, file, width, height, subjectTrack, platform, format, outputChoice = "mp4-avc", framingMode = "standard", advancedBackground = null, writable } = message;
   activeJob = jobId;
   let input = null;
   try {
@@ -55,7 +56,7 @@ self.onmessage = async (event) => {
       const subject = interpolateSubject(subjectTrack || [], sample.timestamp);
       const draw = (target, sx, sy, sw, sh, dx, dy, dw, dh) => sample.draw(target, sx, sy, sw, sh, dx, dy, dw, dh);
       if (framingMode === "advanced") {
-        drawAdvancedSmartCrop(context, sourceWidth, sourceHeight, width, height, subject, draw);
+        drawAdvancedExpandedFrame(context, sourceWidth, sourceHeight, width, height, advancedBackground, draw);
       } else {
         drawSmartFrame(context, sourceWidth, sourceHeight, width, height, subject, draw);
       }
@@ -119,6 +120,7 @@ self.onmessage = async (event) => {
     }
   } finally {
     input?.dispose();
+    advancedBackground?.close?.();
     if (activeJob === jobId) {
       activeJob = null;
       activeConversion = null;
