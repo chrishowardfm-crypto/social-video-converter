@@ -218,3 +218,7 @@ footer { max-width: 1160px; min-height: 69px; margin: auto; padding: 12px 32px; 
 .ai-prompt-wrap textarea:focus { border-color: #9688f1; box-shadow: 0 0 0 2px rgba(129, 113, 239, .12); }
 .ai-prompt-wrap small { color: #858599; font-size: 9px; font-weight: 400; line-height: 1.45; }
 
+
+.import-help-links { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.import-help-links a { display:inline-flex; padding:7px 9px; border:1px solid #e3defb; border-radius:7px; color:#5544d4; background:#fff; font-size:10px; font-weight:700; text-decoration:none; }
+.import-help-links a:hover { background:#f5f3ff; }
