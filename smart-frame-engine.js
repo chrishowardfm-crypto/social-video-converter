@@ -243,44 +243,45 @@ export function getSmartFramePlan(sourceWidth, sourceHeight, targetWidth, target
  * canvas space. A softened cover layer fills the remaining canvas area.
  * The foreground is never stretched or cropped.
  */
+/**
+ * Natural full-screen fit for free, on-device Advanced mode.
+ * Keeps every source pixel proportionate and extends unused canvas with
+ * reflected source-frame tiles rather than a blurred duplicate. This is
+ * deterministic scene extension, not generative reconstruction.
+ */
 export function drawAdvancedFitFrame(context, sourceWidth, sourceHeight, targetWidth, targetHeight, subject, draw) {
   if (!context || typeof draw !== "function") throw new TypeError("A 2D context and frame drawing callback are required.");
   const fit = getContainRect(sourceWidth, sourceHeight, targetWidth, targetHeight);
-  const backdrop = getCoverRect(sourceWidth, sourceHeight, targetWidth, targetHeight);
-  const spareX = targetWidth - fit.width;
-  const spareY = targetHeight - fit.height;
-  let x = fit.x;
-  let y = fit.y;
+  const spareX = targetWidth - fit.width, spareY = targetHeight - fit.height;
+  let x = fit.x, y = fit.y;
   if (subject && Number.isFinite(subject.x) && Number.isFinite(subject.y)) {
-    const subjectX = clamp(subject.x, 0, 1) * fit.width;
-    const subjectY = clamp(subject.y, 0, 1) * fit.height;
-    if (spareX > 0) x = clamp(targetWidth / 2 - subjectX, 0, spareX);
-    if (spareY > 0) y = clamp(targetHeight / 2 - subjectY, 0, spareY);
+    const sx = clamp(subject.x, 0, 1) * fit.width, sy = clamp(subject.y, 0, 1) * fit.height;
+    if (spareX > 0) x = clamp(targetWidth / 2 - sx, 0, spareX);
+    if (spareY > 0) y = clamp(targetHeight / 2 - sy, 0, spareY);
   }
   context.save();
   try {
     context.clearRect(0, 0, targetWidth, targetHeight);
-    context.fillStyle = "#101114";
-    context.fillRect(0, 0, targetWidth, targetHeight);
-    context.imageSmoothingEnabled = true;
-    context.imageSmoothingQuality = "high";
-    const blur = Math.max(12, Math.round(Math.min(targetWidth, targetHeight) * 0.022));
-    context.save();
-    try {
-      if ("filter" in context) context.filter = `blur(${blur}px) brightness(0.52) saturate(0.88)`;
-      draw(context, 0, 0, sourceWidth, sourceHeight,
-        backdrop.x - blur * 2, backdrop.y - blur * 2,
-        backdrop.width + blur * 4, backdrop.height + blur * 4);
-    } finally {
-      context.restore();
+    context.fillStyle = "#101114"; context.fillRect(0, 0, targetWidth, targetHeight);
+    context.imageSmoothingEnabled = true; context.imageSmoothingQuality = "high";
+    const cols = Math.ceil(targetWidth / fit.width) + 2, rows = Math.ceil(targetHeight / fit.height) + 2;
+    const firstCol = Math.floor(-x / fit.width) - 1, firstRow = Math.floor(-y / fit.height) - 1;
+    for (let row = firstRow; row < firstRow + rows; row++) {
+      for (let col = firstCol; col < firstCol + cols; col++) {
+        if (row === 0 && col === 0) continue;
+        const tileX = x + col * fit.width, tileY = y + row * fit.height;
+        context.save();
+        try {
+          context.translate(tileX + (col % 2 ? fit.width : 0), tileY + (row % 2 ? fit.height : 0));
+          context.scale(col % 2 ? -1 : 1, row % 2 ? -1 : 1);
+          draw(context, 0, 0, sourceWidth, sourceHeight, 0, 0, fit.width, fit.height);
+        } finally { context.restore(); }
+      }
     }
-    context.fillStyle = "rgba(0,0,0,0.10)";
-    context.fillRect(0, 0, targetWidth, targetHeight);
+    context.fillStyle = "rgba(0,0,0,0.12)"; context.fillRect(0, 0, targetWidth, targetHeight);
     draw(context, 0, 0, sourceWidth, sourceHeight, x, y, fit.width, fit.height);
-  } finally {
-    context.restore();
-  }
-  return { mode: "advanced-fit", fit: { ...fit, x, y }, backdrop, subjectAware: !!subject };
+  } finally { context.restore(); }
+  return { mode: "natural-fit", fit: { ...fit, x, y }, extension: "mirrored-source-edges", subjectAware: !!subject };
 }
 
 export function drawSmartFrame(context, sourceWidth, sourceHeight, targetWidth, targetHeight, subject, draw) {
