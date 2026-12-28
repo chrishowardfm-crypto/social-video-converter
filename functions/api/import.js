@@ -79,7 +79,7 @@ function extractMediaCandidates(html, pageUrl) {
     if (!cleaned || cleaned.startsWith("data:") || cleaned.startsWith("blob:")) return;
     try {
       const url = validateUrl(new URL(cleaned, pageUrl).href);
-      if (VIDEO_EXT.test(url.href) && !/\.m3u8(?:$|[?#])/i.test(url.href) && !candidates.includes(url.href)) candidates.push(url.href);
+      if (!/\.m3u8(?:$|[?#])/i.test(url.href) && !candidates.includes(url.href)) candidates.push(url.href);
     } catch {}
   };
 
