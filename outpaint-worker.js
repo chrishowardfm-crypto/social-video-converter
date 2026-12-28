@@ -1,6 +1,6 @@
 import { getOutpaintGeometry } from "./local-outpaint.js";
 
-const MODEL_URL = "https://huggingface.co/othytenk/lama-int4-int8/resolve/main/lama_int4_int8_r4.onnx";
+const MODEL_URL = "https://huggingface.co/othytenk/lama-int4-int8/resolve/b52ebb642126086fe3da1524a3b1d7629ae4c6a9/lama_int4_int8_r4.onnx";
 const MODEL_SHA256 = "4e3b78a253eb4abf21896811c928ffa91214b916e5d6ced24cecdd7999b4aaa1";
 const MODEL_SIZE = 512;
 let runtimePromise = null;
