@@ -72,12 +72,59 @@ const elements = {
 };
 
 function showError(message) {
-  elements.errorMessage.textContent = message;
+  elements.errorMessage.replaceChildren(document.createTextNode(message));
+  elements.errorMessage.classList.remove("hidden");
+}
+
+function showDiagnostics({ title = "We couldn’t start this conversion", reasons = [], solutions = [], allowRetry = false } = {}) {
+  const panel = document.createElement("div");
+  const heading = document.createElement("strong");
+  heading.textContent = title;
+  panel.append(heading);
+  if (reasons.length) {
+    const reasonHeading = document.createElement("p");
+    reasonHeading.textContent = "What we found";
+    panel.append(reasonHeading);
+    const list = document.createElement("ul");
+    for (const reason of reasons) {
+      const item = document.createElement("li");
+      item.textContent = reason;
+      list.append(item);
+    }
+    panel.append(list);
+  }
+  if (solutions.length) {
+    const solutionHeading = document.createElement("p");
+    solutionHeading.textContent = "How to fix it";
+    panel.append(solutionHeading);
+    const list = document.createElement("ol");
+    for (const solution of solutions) {
+      const item = document.createElement("li");
+      item.textContent = solution;
+      list.append(item);
+    }
+    panel.append(list);
+  }
+  if (allowRetry) {
+    const note = document.createElement("p");
+    note.textContent = "These are estimates, not a definite failure. You can still try this conversion.";
+    panel.append(note);
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "diagnostic-retry";
+    retry.textContent = "Try conversion anyway";
+    retry.addEventListener("click", () => {
+      clearError();
+      convertVideo({ ignoreCapacityWarning: true });
+    }, { once: true });
+    panel.append(retry);
+  }
+  elements.errorMessage.replaceChildren(panel);
   elements.errorMessage.classList.remove("hidden");
 }
 
 function clearError() {
-  elements.errorMessage.textContent = "";
+  elements.errorMessage.replaceChildren();
   elements.errorMessage.classList.add("hidden");
 }
 
@@ -894,23 +941,25 @@ function getLocalCapacityIssue(file, video, width, height) {
   const duration = Number(video.duration) || 0;
   const pixels = width * height;
   const sizeMb = file.size / (1024 * 1024);
+  const reasons = [];
+  const solutions = [];
 
-  // Browser hardware details are approximate. Only block combinations that are
-  // clearly demanding on devices reporting very limited resources.
-  const veryLowMemory = memoryGb > 0 && memoryGb <= 2;
-  const lowMemory = memoryGb > 0 && memoryGb <= 4;
-  const lowCpu = cpuCores > 0 && cpuCores <= 2;
-
-  if (veryLowMemory && (sizeMb > 100 || duration > 300 || pixels > 1280 * 720)) {
-    return "This computer appears to have very limited memory for this video. Reframe converts videos entirely on your device, and this video may overwhelm it. Please try a more powerful computer, or use a shorter, smaller video at a lower resolution.";
+  if (memoryGb > 0 && memoryGb <= 2 && (sizeMb > 100 || duration > 300 || pixels > 1280 * 720)) {
+    reasons.push("The browser reports about 2 GB or less of device memory, while this video or output is relatively demanding.");
+    solutions.push("Close unused browser tabs and other applications to free memory.");
+    solutions.push("Try a shorter source video and choose 720p or a lower output resolution.");
+    solutions.push("If the conversion still fails, use a computer with more available RAM.");
+  } else if (memoryGb > 0 && memoryGb <= 4 && (sizeMb > 300 || duration > 900 || pixels > 1920 * 1080)) {
+    reasons.push("The browser reports 4 GB or less of device memory for a large or long video.");
+    solutions.push("Close other applications and browser tabs, then retry.");
+    solutions.push("Reduce the output resolution or use a shorter video.");
   }
-  if (lowMemory && (sizeMb > 300 || duration > 900 || pixels > 1920 * 1080)) {
-    return "This computer may not have enough memory to convert this video at the selected settings. Please use a more powerful computer, or choose a shorter video and a lower output resolution.";
+  if (cpuCores > 0 && cpuCores <= 2 && (sizeMb > 150 || duration > 600 || pixels > 1920 * 1080)) {
+    reasons.push("The browser reports only 1–2 logical CPU cores, which may make this conversion very slow.");
+    solutions.push("Avoid running other demanding tasks while converting, or use a computer with a faster processor.");
   }
-  if (lowCpu && (sizeMb > 150 || duration > 600 || pixels > 1920 * 1080)) {
-    return "This computer has limited processing capacity for this video. Please use a more powerful computer, or try a shorter video at a lower resolution.";
-  }
-  return "";
+  if (!reasons.length) return null;
+  return { reasons, solutions };
 }
 
 async function getBrowserCapabilityIssue(outputChoice, width, height) {
@@ -929,8 +978,10 @@ async function getBrowserCapabilityIssue(outputChoice, width, height) {
   }
 
   if (missing.length) {
-    return "This browser is missing required local video-processing features: " + missing.join(", ") +
-      ". Reframe does not upload videos or switch to a server for conversion. Please use the latest desktop version of Chrome or Edge on a computer that supports these features.";
+    return {
+      reasons: ["Required browser features are missing: " + missing.join(", ") + "."],
+      solutions: ["Update to the latest desktop version of Chrome or Edge.", "If the features are still unavailable, use a supported desktop browser and operating system.", "Retry after updating; Reframe processes videos locally and does not upload them to a conversion server."]
+    };
   }
 
   if (isAudioOnly) return "";
@@ -944,7 +995,7 @@ async function getBrowserCapabilityIssue(outputChoice, width, height) {
     "mkv-av1": "av01.0.12M.08"
   };
   const codec = codecByOutput[outputChoice];
-  if (!codec) return "Choose a supported output format before converting.";
+  if (!codec) return { reasons: ["The selected output format is not recognized."], solutions: ["Choose MP4 · H.264, MOV · H.264, WebM · VP9, or another listed supported format."] };
 
   try {
     const support = await VideoEncoder.isConfigSupported({
@@ -978,7 +1029,7 @@ function explainLocalConversionFailure(error) {
   return "Your computer or browser could not complete this local video conversion. Reframe does not use a server-side FFmpeg fallback. Please try a more powerful computer, close other applications, or use a shorter video at a lower resolution. Technical detail: " + (error?.message || "Unknown conversion error.");
 }
 
-async function convertVideo() {
+async function convertVideo({ ignoreCapacityWarning = false } = {}) {
   clearError();
   const jobId = ++state.jobId;
   state.cancelled = false;
@@ -1001,12 +1052,21 @@ async function convertVideo() {
   const outputChoice = elements.codecSelect.value;
   const capabilityIssue = await getBrowserCapabilityIssue(outputChoice, width, height);
   if (capabilityIssue) {
-    showError(capabilityIssue);
+    showDiagnostics({
+      title: "This browser cannot run the selected conversion",
+      reasons: capabilityIssue.reasons,
+      solutions: capabilityIssue.solutions
+    });
     return;
   }
   const capacityIssue = getLocalCapacityIssue(state.file, elements.sourcePreview, width, height);
-  if (capacityIssue) {
-    showError(capacityIssue);
+  if (capacityIssue && !ignoreCapacityWarning) {
+    showDiagnostics({
+      title: "Your device may struggle with this video",
+      reasons: capacityIssue.reasons,
+      solutions: capacityIssue.solutions,
+      allowRetry: true
+    });
     return;
   }
   abortDiskOutput();
