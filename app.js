@@ -1,5 +1,6 @@
 import { PLATFORMS, getFormatDimensions } from "./platforms.js";
-import { smoothSubjectTrack, interpolateSubject, drawSmartFrame, drawAdvancedSmartCrop } from "./smart-frame-engine.js?v=8";
+import { smoothSubjectTrack, interpolateSubject, drawSmartFrame } from "./smart-frame-engine.js?v=8";
+import { drawAdvancedExpandedFrame, getContainRect } from "./local-outpaint.js?v=1";
 
 
 const MAX_FILE_BYTES = 500 * 1024 * 1024;
@@ -18,6 +19,8 @@ const state = {
   audioDestination: null,
   apiRequest: null,
   subjectTrack: [],
+  advancedBackground: null,
+  outpaintWorker: null,
   analysisWorker: null,
   cancelAnalysisWorker: null,
   outputFileHandle: null,
@@ -355,7 +358,7 @@ function createCanvasFrame(video, context, width, height, timestamp = video.curr
   if (!sourceWidth || !sourceHeight) throw new Error("The source video has no readable frame dimensions.");
   const subject = interpolateSubject(state.subjectTrack, timestamp);
   const draw = (target, sx, sy, sw, sh, dx, dy, dw, dh) => target.drawImage(video, sx, sy, sw, sh, dx, dy, dw, dh);
-  if (elements.aiModeSelect.value === "advanced") drawAdvancedSmartCrop(context, sourceWidth, sourceHeight, width, height, subject, draw);
+  if (elements.aiModeSelect.value === "advanced") drawAdvancedExpandedFrame(context, sourceWidth, sourceHeight, width, height, state.advancedBackground?.bitmap || null, draw);
   else drawSmartFrame(context, sourceWidth, sourceHeight, width, height, subject, draw);
 }
 function makeCanvasFrame(video, context, width, height) {
@@ -684,7 +687,62 @@ function resetProcessingUI() {
   state.rafId = null;
 }
 
-async function convertWithMediabunny(platform, format, width, height, jobId) {
+
+async function generateAdvancedBackground(video, width, height, jobId) {
+  const sourceWidth = video.videoWidth, sourceHeight = video.videoHeight;
+  const sourceRect = getContainRect(sourceWidth, sourceHeight, width, height);
+  if (Math.abs(sourceWidth / sourceHeight - width / height) < 1e-5) return null;
+  if (typeof createImageBitmap !== "function") {
+    throw new Error("This browser cannot create the local AI scene-expansion image. Use a current desktop browser.");
+  }
+  elements.progressSection.classList.remove("hidden");
+  elements.formatSection.classList.add("hidden");
+  elements.convertButton.disabled = true;
+  elements.progressLabel.textContent = "Preparing local AI scene expansion";
+  elements.progressSubtext.textContent = "The original video stays on this device. First use downloads a 37 MB AI model.";
+  elements.progressFill.style.width = "14%";
+  const bitmap = await createImageBitmap(video);
+  if (state.cancelled || jobId !== state.jobId) { bitmap.close?.(); throw new Error("Conversion cancelled"); }
+  return await new Promise((resolve, reject) => {
+    const worker = new Worker("./outpaint-worker.js?v=1", { type: "module" });
+    state.outpaintWorker = worker;
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      worker.terminate();
+      if (state.outpaintWorker === worker) state.outpaintWorker = null;
+    };
+    worker.onmessage = (event) => {
+      const data = event.data || {};
+      if (data.jobId !== jobId || jobId !== state.jobId) {
+        data.bitmap?.close?.();
+        finish();
+        reject(new Error("Conversion cancelled"));
+        return;
+      }
+      if (data.type === "status") {
+        elements.progressLabel.textContent = "Expanding the scene with AI";
+        elements.progressSubtext.textContent = data.message || "Running the model locally on your device.";
+        return;
+      }
+      if (data.type === "complete") {
+        finish();
+        resolve({ bitmap: data.bitmap, sourceRect: data.sourceRect || sourceRect });
+      } else if (data.type === "error") {
+        finish();
+        reject(new Error(data.message));
+      }
+    };
+    worker.onerror = (event) => {
+      finish();
+      reject(new Error(event.message || "The local AI model worker stopped unexpectedly."));
+    };
+    worker.postMessage({ type: "outpaint", jobId, bitmap, targetWidth: width, targetHeight: height }, [bitmap]);
+  });
+}
+
+async function convertWithMediabunny(platform, format, width, height, jobId, advancedBackground = null) {
   elements.convertButton.disabled = true;
   elements.formatSection.classList.add("hidden");
   elements.resultSection.classList.add("hidden");
@@ -700,7 +758,7 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
   }
 
   return await new Promise((resolve, reject) => {
-    const worker = new Worker("./video-worker.js?v=17", { type: "module" });
+    const worker = new Worker("./video-worker.js?v=18", { type: "module" });
     state.worker = worker;
 
     let settled = false;
@@ -809,11 +867,15 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
       format: { name: format.name, ratio: format.ratio },
       outputChoice: elements.codecSelect.value,
       framingMode: elements.aiModeSelect.value,
+      advancedBackground: advancedBackground?.bitmap || null,
+      advancedSourceRect: advancedBackground?.sourceRect || null,
       writable: state.outputWritable || null
     };
     try {
-      if (state.outputWritable) worker.postMessage(message, [state.outputWritable]);
-      else worker.postMessage(message);
+      const transfer = [];
+      if (state.outputWritable) transfer.push(state.outputWritable);
+      if (message.advancedBackground) transfer.push(message.advancedBackground);
+      worker.postMessage(message, transfer);
     } catch (error) {
       abortDiskOutput();
       finish();
@@ -968,15 +1030,29 @@ async function convertVideo() {
       return;
     }
   }
+  state.advancedBackground?.bitmap?.close?.();
+  state.advancedBackground = null;
+  let advancedBackground = null;
   if (elements.codecSelect.value === "wav-audio") state.subjectTrack = [];
-  else {
+  else if (elements.aiModeSelect.value === "standard") {
     try { state.subjectTrack = await analyzeMainSubject(jobId); }
     catch { state.subjectTrack = []; }
+  } else {
+    state.subjectTrack = [];
+    try { advancedBackground = await generateAdvancedBackground(elements.sourcePreview, width, height, jobId); }
+    catch (error) {
+      if (!state.cancelled && jobId === state.jobId) {
+        abortDiskOutput();
+        showError(error.message || "The local AI scene expansion could not run on this device.");
+        resetProcessingUI();
+      }
+      return;
+    }
   }
-  if (state.cancelled || jobId !== state.jobId) return;
+  if (state.cancelled || jobId !== state.jobId) { advancedBackground?.bitmap?.close?.(); return; }
 
   try {
-    await convertWithMediabunny(platform, format, width, height, jobId);
+    await convertWithMediabunny(platform, format, width, height, jobId, advancedBackground);
   } catch (error) {
     abortDiskOutput();
     if (!state.cancelled && jobId === state.jobId) {
@@ -991,6 +1067,9 @@ async function convertVideo() {
 
 function cancelConversion() {
   state.jobId += 1;
+  state.advancedBackground?.bitmap?.close?.();
+  state.advancedBackground = null;
+  if (state.outpaintWorker) { state.outpaintWorker.terminate(); state.outpaintWorker = null; }
   state.cancelled = true;
   abortDiskOutput();
   if (state.cancelAnalysisWorker) state.cancelAnalysisWorker();
