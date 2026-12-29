@@ -114,7 +114,7 @@ h1 span { color: var(--purple); }
 .progress-track { margin-top: 12px; height: 6px; border-radius: 8px; overflow: hidden; background: #e9e7f4; }
 .progress-fill { width: 0; height: 100%; background: linear-gradient(90deg, #8171ef, #6a57df); transition: width .15s linear; }
 .progress-subtext { margin-top: 8px; color: #858599; font-size: 10px; }
-.render-preview { display: block; max-width: 160px; max-height: 110px; margin: 12px auto 0; border-radius: 7px; background: #222; }
+.render-preview { display: block; width: 100%; max-width: 420px; max-height: 260px; height: auto; object-fit: contain; margin: 14px auto 0; border-radius: 8px; background: #17171f; border: 1px solid #e6e4ef; }
 .cancel-button { display: block; margin: 6px auto -5px; }
 .result-section { margin: 23px 0 0 39px; }
 .result-title { display: flex; gap: 10px; align-items: center; margin-bottom: 13px; }
