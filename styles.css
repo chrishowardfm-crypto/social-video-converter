@@ -211,3 +211,37 @@ footer { max-width: 1160px; min-height: 69px; margin: auto; padding: 12px 32px; 
 
 .import-status { min-height: 0; margin-top: 7px; color: #6255c9; font-size: 10px; line-height: 1.4; }
 .import-status:empty { display:none; }
+
+
+/* Compact footer sharing controls */
+.site-footer { gap: 20px; }
+.share-section { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 7px; }
+.share-heading { color: #77788c; font-size: 10px; font-weight: 700; }
+.share-controls { display: flex; align-items: center; justify-content: center; gap: 7px; flex-wrap: wrap; }
+.share-primary, .share-more-list { display: flex; align-items: center; justify-content: center; gap: 7px; flex-wrap: wrap; }
+.share-button { min-height: 34px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #e8e8ef; border-radius: 8px; background: #fff; color: #4b4b60; font-size: 10px; font-weight: 650; white-space: nowrap; transition: border-color .15s, transform .15s, background .15s; }
+.share-button:hover { border-color: #c9c4f6; background: #fbfaff; transform: translateY(-1px); }
+.share-mark { min-width: 16px; height: 16px; display: inline-grid; place-items: center; color: var(--purple); font-size: 13px; font-weight: 800; line-height: 1; }
+.share-button.whatsapp .share-mark { color: #20a765; }
+.share-button.facebook .share-mark { color: #1877e9; }
+.share-button.linkedin .share-mark { color: #0a66c2; font-size: 11px; }
+.share-button.x-social .share-mark { color: #17171d; }
+.share-button.reddit .share-mark { color: #ff4500; }
+.share-button.pinterest .share-mark { color: #bd081c; }
+.share-button.telegram .share-mark { color: #229ed9; }
+.share-button.instagram .share-mark { color: #c04491; }
+.share-more { width: 34px; height: 34px; flex: 0 0 34px; display: inline-grid; place-items: center; border: 1px solid #dedbed; border-radius: 8px; background: #f5f3ff; color: var(--purple-dark); font-size: 21px; line-height: 1; font-weight: 500; }
+.share-more:hover { background: #ece9ff; }
+.share-more-list { padding-top: 1px; }
+.share-status { min-height: 0; color: #5d55a5; font-size: 9px; text-align: center; }
+.share-status:empty { display: none; }
+@media (max-width: 760px) {
+  .site-footer { flex-wrap: wrap; justify-content: center; padding: 17px 16px; }
+  .site-footer .share-section { order: 3; flex-basis: 100%; }
+  .site-footer .footer-link { margin-left: auto; }
+}
+@media (max-width: 420px) {
+  .share-button { padding: 0 8px; font-size: 9px; }
+  .share-primary, .share-more-list { gap: 5px; }
+  .share-controls { gap: 5px; }
+}
