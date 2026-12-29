@@ -119,6 +119,10 @@ try {
   }
 
   const dimensions = await page.locator("#result-dimensions").textContent();
+  const resultSummary = await page.locator("#result-summary").textContent();
+  if (!resultSummary.includes("upload target under 270.0 MB")) {
+    throw new Error("The Instagram export size target was not displayed: " + resultSummary);
+  }
   if (!dimensions.includes("1080 × 1920")) throw new Error("Unexpected output dimensions: " + dimensions);
   if (result.width !== 1080 || result.height !== 1920) throw new Error("Rendered video dimensions do not match the selected output: " + JSON.stringify(result));
 
@@ -128,6 +132,9 @@ try {
   const downloadPath = await download.path();
   const output = await stat(downloadPath);
   if (!output.size) throw new Error("Downloaded MP4 is empty.");
+  if (output.size > 270 * 1024 * 1024) {
+    throw new Error("The downloaded Instagram video exceeded Reframe's 270 MB export target: " + output.size + " bytes.");
+  }
 
   console.log(JSON.stringify({
     status: "passed",
