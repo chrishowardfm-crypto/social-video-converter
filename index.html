@@ -7,7 +7,7 @@
     <meta name="description" content="Resize videos for social platforms with intelligent, private browser processing." />
     <title>reframe — social video, made simple</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="./styles.css?v=7" />
+    <link rel="stylesheet" href="./styles.css?v=8" />
     <script type="module" src="./app.js?v=31"></script>
   </head>
   <body>
@@ -103,11 +103,101 @@
       </section>
     </main>
 
-    <footer>
-      <a class="brand footer-brand" href="#"><span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span><span>reframe<span class="brand-period">.</span></span></a>
-      <span>Made for the next place your video goes.</span>
+    <footer class="site-footer">
+      <a class="brand footer-brand" href="#" aria-label="Reframe home"><span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span><span>reframe<span class="brand-period">.</span></span></a>
+      <section class="share-section" aria-label="Share Reframe">
+        <span class="share-heading">Share Reframe</span>
+        <div class="share-controls">
+          <div class="share-primary" aria-label="Popular sharing platforms">
+            <button class="share-button whatsapp" type="button" data-share="whatsapp" aria-label="Share on WhatsApp"><span class="share-mark">◉</span><span>WhatsApp</span></button>
+            <button class="share-button facebook" type="button" data-share="facebook" aria-label="Share on Facebook"><span class="share-mark">f</span><span>Facebook</span></button>
+            <button class="share-button linkedin" type="button" data-share="linkedin" aria-label="Share on LinkedIn"><span class="share-mark">in</span><span>LinkedIn</span></button>
+            <button class="share-button x-social" type="button" data-share="x" aria-label="Share on X"><span class="share-mark">𝕏</span><span>X</span></button>
+          </div>
+          <button id="share-more" class="share-more" type="button" aria-expanded="false" aria-controls="share-more-list" aria-label="Show more sharing platforms">+</button>
+          <div id="share-more-list" class="share-more-list hidden" aria-label="More sharing platforms">
+            <button class="share-button reddit" type="button" data-share="reddit"><span class="share-mark">r</span><span>Reddit</span></button>
+            <button class="share-button email" type="button" data-share="email"><span class="share-mark">✉</span><span>Email</span></button>
+            <button class="share-button pinterest" type="button" data-share="pinterest"><span class="share-mark">P</span><span>Pinterest</span></button>
+            <button class="share-button telegram" type="button" data-share="telegram"><span class="share-mark">➤</span><span>Telegram</span></button>
+            <button class="share-button instagram" type="button" data-share="instagram"><span class="share-mark">◎</span><span>Instagram</span></button>
+          </div>
+        </div>
+        <span id="share-status" class="share-status" role="status" aria-live="polite"></span>
+      </section>
       <button id="privacy-button" class="footer-link" type="button">Privacy & limits</button>
     </footer>
+    <script type="module">
+      const shareUrl = window.location.href.split("#")[0];
+      const shareTitle = "Reframe — social video, made simple";
+      const shareText = "Resize videos for social platforms with Reframe.";
+      const enc = encodeURIComponent;
+      const shareTargets = {
+        whatsapp: () => "https://wa.me/?text=" + enc(shareText + " " + shareUrl),
+        facebook: () => "https://www.facebook.com/sharer/sharer.php?u=" + enc(shareUrl),
+        linkedin: () => "https://www.linkedin.com/sharing/share-offsite/?url=" + enc(shareUrl),
+        x: () => "https://twitter.com/intent/tweet?text=" + enc(shareText) + "&url=" + enc(shareUrl),
+        reddit: () => "https://www.reddit.com/submit?url=" + enc(shareUrl) + "&title=" + enc(shareTitle),
+        pinterest: () => "https://pinterest.com/pin/create/button/?url=" + enc(shareUrl) + "&description=" + enc(shareText),
+        telegram: () => "https://t.me/share/url?url=" + enc(shareUrl) + "&text=" + enc(shareText),
+        email: () => "mailto:?subject=" + enc(shareTitle) + "&body=" + enc(shareText + "\\n\\n" + shareUrl)
+      };
+      const moreButton = document.querySelector("#share-more");
+      const moreList = document.querySelector("#share-more-list");
+      const status = document.querySelector("#share-status");
+      moreButton.addEventListener("click", () => {
+        const expanded = moreButton.getAttribute("aria-expanded") === "true";
+        moreButton.setAttribute("aria-expanded", String(!expanded));
+        moreButton.setAttribute("aria-label", expanded ? "Show more sharing platforms" : "Hide additional sharing platforms");
+        moreButton.textContent = expanded ? "+" : "−";
+        moreList.classList.toggle("hidden", expanded);
+      });
+      async function copyShareLink() {
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(shareUrl);
+          } else {
+            const field = document.createElement("textarea");
+            field.value = shareUrl;
+            field.style.position = "fixed";
+            field.style.opacity = "0";
+            document.body.append(field);
+            field.select();
+            const copied = document.execCommand("copy");
+            field.remove();
+            if (!copied) throw new Error("Copy unavailable");
+          }
+          status.textContent = "Link copied. Paste it into Instagram to share Reframe.";
+        } catch {
+          status.textContent = "Copy this page's address to share Reframe on Instagram.";
+        }
+      }
+      document.querySelector(".share-section").addEventListener("click", async (event) => {
+        const button = event.target.closest("[data-share]");
+        if (!button) return;
+        const platform = button.dataset.share;
+        status.textContent = "";
+        if (platform === "instagram") {
+          if (navigator.share) {
+            try {
+              await navigator.share({ title: shareTitle, text: shareText, url: shareUrl });
+            } catch (error) {
+              if (error?.name !== "AbortError") await copyShareLink();
+            }
+          } else {
+            await copyShareLink();
+          }
+          return;
+        }
+        const target = shareTargets[platform];
+        if (!target) return;
+        if (platform === "email") {
+          window.location.href = target();
+        } else {
+          window.open(target(), "_blank", "noopener,noreferrer,width=720,height=640");
+        }
+      });
+    </script>
     <dialog id="privacy-dialog" class="privacy-dialog">
       <button id="close-privacy" class="dialog-close" type="button" aria-label="Close">×</button>
       <div class="eyebrow"><span class="eyebrow-line"></span>PRIVACY & LIMITS</div>
