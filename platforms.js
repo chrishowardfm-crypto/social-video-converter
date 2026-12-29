@@ -1,7 +1,8 @@
-// Practical export presets, not guarantees of platform acceptance. Verify limits at publish time.
+// Conservative Reframe export ceilings, not official platform upload limits. Platform limits vary by placement, account and upload method.
 export const PLATFORMS = [
   {
     id: "youtube",
+    maxOutputBytes: 450 * 1024 * 1024,
     name: "YouTube",
     icon: "▶",
     iconClass: "youtube",
@@ -16,6 +17,7 @@ export const PLATFORMS = [
   },
   {
     id: "instagram",
+    maxOutputBytes: 270 * 1024 * 1024,
     name: "Instagram",
     icon: "◎",
     iconClass: "instagram",
@@ -32,6 +34,7 @@ export const PLATFORMS = [
   },
   {
     id: "tiktok",
+    maxOutputBytes: 450 * 1024 * 1024,
     name: "TikTok",
     icon: "♪",
     iconClass: "tiktok",
@@ -46,6 +49,7 @@ export const PLATFORMS = [
   },
   {
     id: "snapchat",
+    maxOutputBytes: 450 * 1024 * 1024,
     name: "Snapchat",
     icon: "●",
     iconClass: "snapchat",
@@ -59,6 +63,7 @@ export const PLATFORMS = [
   },
   {
     id: "facebook",
+    maxOutputBytes: 450 * 1024 * 1024,
     name: "Facebook",
     icon: "f",
     iconClass: "facebook",
