@@ -140,7 +140,7 @@
         reddit: () => "https://www.reddit.com/submit?url=" + enc(shareUrl) + "&title=" + enc(shareTitle),
         pinterest: () => "https://pinterest.com/pin/create/button/?url=" + enc(shareUrl) + "&description=" + enc(shareText),
         telegram: () => "https://t.me/share/url?url=" + enc(shareUrl) + "&text=" + enc(shareText),
-        email: () => "mailto:?subject=" + enc(shareTitle) + "&body=" + enc(shareText + "\\n\\n" + shareUrl)
+        email: () => "mailto:?subject=" + enc(shareTitle) + "&body=" + enc(shareText + "\n\n" + shareUrl)
       };
       const moreButton = document.querySelector("#share-more");
       const moreList = document.querySelector("#share-more-list");
