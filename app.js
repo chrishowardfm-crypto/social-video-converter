@@ -1,4 +1,4 @@
-import { PLATFORMS, getFormatDimensions } from "./platforms.js";
+import { PLATFORMS, getFormatDimensions } from "./platforms.js?v=2";
 import { smoothSubjectTrack, interpolateSubject, drawSmartFrame } from "./smart-frame-engine.js?v=8";
 
 
@@ -126,6 +126,20 @@ function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function getUploadSizeBudget(platform, durationSeconds) {
+  const maxOutputBytes = platform.maxOutputBytes;
+  if (!Number.isFinite(maxOutputBytes) || !Number.isFinite(durationSeconds) || durationSeconds <= 0) {
+    throw new Error("The video duration or destination size target could not be verified.");
+  }
+  // Leave 28% headroom for container metadata, encoder variation and muxing overhead.
+  const usableBitsPerSecond = (maxOutputBytes * 8 * 0.72) / durationSeconds;
+  const audioBitrate = 96_000;
+  const videoBitrate = Math.floor(usableBitsPerSecond - audioBitrate);
+  if (videoBitrate < 250_000) {
+    throw new Error("This video is too long to fit the selected destination's upload-friendly size target at a reasonable minimum video bitrate. Trim the clip or choose a shorter section.");
+  }
+  return { maxOutputBytes, videoBitrate, audioBitrate };
+}
 function formatTime(seconds) {
   if (!Number.isFinite(seconds)) return "0:00";
   const whole = Math.max(0, Math.floor(seconds));
@@ -150,7 +164,7 @@ function renderFormats() {
   if (!state.format || !platform.formats.some((item) => item.id === state.format)) state.format = platform.formats[0].id;
   const selectedFormat = platform.formats.find((item) => item.id === state.format);
   elements.formatTitle.textContent = `${platform.name} format`;
-  elements.formatHint.textContent = platform.note;
+  elements.formatHint.textContent = platform.note + " Reframe targets exports under " + formatBytes(platform.maxOutputBytes) + "; actual upload limits can vary by placement and upload method.";
   elements.formatList.innerHTML = platform.formats.map((format) => `
     <button class="format-card ${format.id === state.format ? "selected" : ""}" type="button" data-format="${format.id}" aria-pressed="${format.id === state.format}">
       <span class="ratio-icon"><span style="width:${ratioIconSize(format).width}px;height:${ratioIconSize(format).height}px"></span></span>
@@ -632,7 +646,7 @@ function resetProcessingUI() {
 }
 
 
-async function convertWithMediabunny(platform, format, width, height, jobId) {
+async function convertWithMediabunny(platform, format, width, height, jobId, exportBudget) {
   elements.convertButton.disabled = true;
   elements.formatSection.classList.add("hidden");
   elements.resultSection.classList.add("hidden");
@@ -655,7 +669,7 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
   }
 
   return await new Promise((resolve, reject) => {
-    const worker = new Worker("./video-worker.js?v=18", { type: "module" });
+    const worker = new Worker("./video-worker.js?v=19", { type: "module" });
     state.worker = worker;
 
     let settled = false;
@@ -702,12 +716,25 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
         const showResult = async () => {
           let blob;
           if (data.savedToDisk && state.outputFileHandle) {
-            blob = await state.outputFileHandle.getFile();
+            const savedHandle = state.outputFileHandle;
+            blob = await savedHandle.getFile();
+            if (data.maxOutputBytes && blob.size > data.maxOutputBytes) {
+              const cleanup = await savedHandle.createWritable();
+              await cleanup.truncate(0);
+              await cleanup.close();
+              state.outputFileHandle = null;
+              state.outputDiskStream = null;
+              state.outputWritable = null;
+              throw new Error("The finished file exceeded Reframe upload-size target. The oversized file was cleared and no download was offered.");
+            }
             state.outputFileHandle = null;
             state.outputDiskStream = null;
             state.outputWritable = null;
           } else {
             blob = new Blob([data.buffer], { type: data.mimeType || "video/mp4" });
+            if (data.maxOutputBytes && blob.size > data.maxOutputBytes) {
+              throw new Error("The finished file exceeded Reframe upload-size target. No download was offered.");
+            }
           }
           if (state.cancelled || jobId !== state.jobId) throw new Error("Conversion cancelled");
           clearOutput();
@@ -727,7 +754,7 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
           elements.resultSize.textContent = formatBytes(blob.size || data.size);
           elements.resultDimensions.textContent = data.audioOnly ? "Audio only" : data.width + " × " + data.height + " · " + data.ratio;
           elements.resultFormat.textContent = data.label || "MP4 · H.264";
-          elements.resultSummary.textContent = data.platform + " · " + data.format;
+          elements.resultSummary.textContent = data.platform + " · " + data.format + (data.maxOutputBytes ? " · upload target under " + formatBytes(data.maxOutputBytes) : "");
           elements.downloadButton.href = state.outputUrl;
           elements.downloadButton.download = safeFilename(data.filename) + "-" + platform.id + "-" + format.id + "." + (data.extension || "mp4");
           elements.downloadButton.textContent = data.audioOnly ? "Download audio" : "Download video";
@@ -772,6 +799,9 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
       platform: { name: platform.name },
       format: { name: format.name, ratio: format.ratio },
       outputChoice: elements.codecSelect.value,
+      maxOutputBytes: exportBudget?.maxOutputBytes || null,
+      videoBitrate: exportBudget?.videoBitrate || null,
+      audioBitrate: exportBudget?.audioBitrate || null,
       framingMode: "standard",
       writable: state.outputWritable || null
     };
@@ -877,6 +907,13 @@ async function getBrowserCapabilityIssue(outputChoice, width, height) {
 function explainLocalConversionFailure(error) {
   const detail = String(error?.message || "Unknown conversion error.");
   const normalized = detail.toLowerCase();
+  if (normalized.includes("upload-size target")) {
+    return {
+      title: "The export could not meet the upload-size target",
+      reasons: [detail, "The download was withheld so an oversized file is not presented as ready to upload."],
+      solutions: ["Try 720p instead of 1080p or higher.", "Trim the video to a shorter duration.", "If the issue persists, use a shorter source clip."]
+    };
+  }
   if (/memory|out of memory|allocation|quota|heap|buffer.*large|cannot allocate/.test(normalized)) {
     return {
       title: "Your device ran out of memory",
@@ -926,6 +963,19 @@ async function convertVideo({ ignoreCapacityWarning = false } = {}) {
     return;
   }
   const outputChoice = elements.codecSelect.value;
+  let exportBudget = null;
+  if (outputChoice !== "wav-audio") {
+    try {
+      exportBudget = getUploadSizeBudget(platform, Number(elements.sourcePreview.duration));
+    } catch (error) {
+      showDiagnostics({
+        title: "This video needs a shorter export",
+        reasons: [error.message, "The " + platform.name + " export target is under " + formatBytes(platform.maxOutputBytes) + "."],
+        solutions: ["Trim the video to a shorter duration.", "Choose a lower resolution if the source is unusually long.", "Try a shorter section of the original video."]
+      });
+      return;
+    }
+  }
   const capabilityIssue = await getBrowserCapabilityIssue(outputChoice, width, height);
   if (capabilityIssue) {
     showDiagnostics({
@@ -978,7 +1028,7 @@ async function convertVideo({ ignoreCapacityWarning = false } = {}) {
   if (state.cancelled || jobId !== state.jobId) return;
 
   try {
-    await convertWithMediabunny(platform, format, width, height, jobId);
+    await convertWithMediabunny(platform, format, width, height, jobId, exportBudget);
   } catch (error) {
     abortDiskOutput();
     if (!state.cancelled && jobId === state.jobId) {
