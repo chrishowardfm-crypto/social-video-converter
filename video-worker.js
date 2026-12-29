@@ -5,6 +5,8 @@ import { drawAdvancedExpandedFrame } from "./local-outpaint.js?v=1";
 let activeJob = null;
 let activeConversion = null;
 let cancelledJobs = new Set();
+let lastPreviewAt = 0;
+let previewPending = false;
 
 self.onmessage = async (event) => {
   const message = event.data || {};
@@ -59,6 +61,18 @@ self.onmessage = async (event) => {
         drawAdvancedExpandedFrame(context, sourceWidth, sourceHeight, width, height, advancedBackground, draw);
       } else {
         drawSmartFrame(context, sourceWidth, sourceHeight, width, height, subject, draw);
+      }
+      const now = performance.now();
+      if (now - lastPreviewAt >= 300 && !previewPending) {
+        lastPreviewAt = now;
+        previewPending = true;
+        createImageBitmap(canvas).then((bitmap) => {
+          if (activeJob === jobId && !cancelledJobs.has(jobId)) {
+            self.postMessage({ type: "preview-frame", jobId, bitmap }, [bitmap]);
+          } else {
+            bitmap.close?.();
+          }
+        }).catch(() => {}).finally(() => { previewPending = false; });
       }
       return canvas;
     };
