@@ -19,7 +19,7 @@ self.onmessage = async (event) => {
   }
   if (message.type !== "convert") return;
 
-  const { jobId, file, width, height, subjectTrack, platform, format, outputChoice = "mp4-avc", framingMode = "standard", advancedBackground = null, writable } = message;
+  const { jobId, file, width, height, subjectTrack, platform, format, outputChoice = "mp4-avc", framingMode = "standard", advancedBackground = null, writable, maxOutputBytes, videoBitrate, audioBitrate } = message;
   activeJob = jobId;
   let input = null;
   try {
@@ -83,8 +83,9 @@ self.onmessage = async (event) => {
       tracks: "primary",
       video: selectedOutput.audioOnly ? { discard: true } : {
         codec: selectedOutput.codec,
-        quality: new media.Quality("high"),
-        latencyMode: "realtime",
+        quality: new media.Quality({ bitrate: videoBitrate, bitrateMode: "constant" }),
+        frameRate: 30,
+        latencyMode: "quality",
         hardwareAcceleration: "no-preference",
         contentHint: "motion",
         forceTranscode: true,
@@ -92,7 +93,10 @@ self.onmessage = async (event) => {
         processedWidth: width,
         processedHeight: height
       },
-      audio: selectedOutput.audioOnly ? {} : undefined
+      audio: selectedOutput.audioOnly ? {} : {
+        quality: new media.Quality({ bitrate: audioBitrate, bitrateMode: "constant" }),
+        forceTranscode: true
+      }
     });
     activeConversion = conversion;
     if (cancelledJobs.has(jobId)) {
@@ -113,7 +117,7 @@ self.onmessage = async (event) => {
     if (writable) {
       if (!outputSize) throw new Error("The encoder returned an empty MP4 file.");
       self.postMessage({
-        type: "complete", jobId, savedToDisk: true, size: outputSize,
+        type: "complete", jobId, savedToDisk: true, size: outputSize, maxOutputBytes,
         width, height, ratio: format.ratio, platform: platform.name,
         format: format.name, filename: file.name, mimeType: selectedOutput.mimeType,
         extension: selectedOutput.extension, label: selectedOutput.label, audioOnly: !!selectedOutput.audioOnly
@@ -122,7 +126,7 @@ self.onmessage = async (event) => {
       const buffer = output.target.buffer;
       if (!buffer || !buffer.byteLength) throw new Error("The encoder returned an empty MP4 file.");
       self.postMessage({
-        type: "complete", jobId, buffer,
+        type: "complete", jobId, buffer, maxOutputBytes,
         width, height, ratio: format.ratio, platform: platform.name,
         format: format.name, filename: file.name, mimeType: selectedOutput.mimeType,
         extension: selectedOutput.extension, label: selectedOutput.label, audioOnly: !!selectedOutput.audioOnly
