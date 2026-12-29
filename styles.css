@@ -168,9 +168,7 @@ footer { max-width: 1160px; min-height: 69px; margin: auto; padding: 12px 32px; 
   .trust-row svg { width: 12px; height: 12px; }
   .workspace { padding: 22px 17px 23px; border-radius: 13px; }
   .source-grid { margin-left: 0; grid-template-columns: 1fr; }
-  .drop-zone { min-height: 170px; }
-  .url-box { min-height: auto; }
-  .url-footnote { margin-top: 7px; }
+  .drop-zone { min-height: 220px; }
   .video-details, .divider, .platform-list, .format-section, .progress-section, .result-section, .error-message { margin-left: 0; }
   .divider { margin-top: 20px; margin-bottom: 20px; }
   .platform-list { gap: 6px; }
