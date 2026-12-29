@@ -1,6 +1,5 @@
 import { PLATFORMS, getFormatDimensions } from "./platforms.js";
 import { smoothSubjectTrack, interpolateSubject, drawSmartFrame } from "./smart-frame-engine.js?v=8";
-import { drawAdvancedExpandedFrame, getContainRect } from "./local-outpaint.js?v=1";
 
 
 const MAX_FILE_BYTES = 500 * 1024 * 1024;
@@ -19,9 +18,6 @@ const state = {
   audioDestination: null,
   apiRequest: null,
   subjectTrack: [],
-  advancedBackground: null,
-  outpaintWorker: null,
-  cancelOutpaint: null,
   analysisWorker: null,
   cancelAnalysisWorker: null,
   outputFileHandle: null,
@@ -37,10 +33,6 @@ const elements = {
   dropZone: $("#drop-zone"),
   fileInput: $("#file-input"),
   browseButton: $("#browse-button"),
-  urlForm: $("#url-form"),
-  urlInput: $("#video-url"),
-  importButton: $("#import-button"),
-  importStatus: $("#import-status"),
   videoDetails: $("#video-details"),
   sourcePreview: $("#source-preview"),
   sourceName: $("#source-name"),
@@ -52,7 +44,6 @@ const elements = {
   formatList: $("#format-list"),
   resolutionSelect: $("#resolution-select"),
   codecSelect: $("#codec-select"),
-  aiModeSelect: $("#ai-mode-select"),
   convertButton: $("#convert-button"),
   progressSection: $("#progress-section"),
   progressLabel: $("#progress-label"),
@@ -302,161 +293,12 @@ function choosePlatform(id) {
   setCodecOptions();
 }
 
-async function importDirectUrl(rawUrl) {
-  clearError();
-  let url;
-  try {
-    url = new URL(rawUrl);
-  } catch {
-    showError("Enter a complete public video or post URL, starting with https://.");
-    return;
-  }
-  if (url.protocol !== "https:" || url.username || url.password) {
-    showError("Use a public HTTPS link without embedded login credentials.");
-    return;
-  }
-  if (isPrivateOrLocalHost(url.hostname)) {
-    showError("Local and private-network addresses aren’t accepted. Use a public video or post link.");
-    return;
-  }
-  if (url.hostname === "youtube.com" || url.hostname.endsWith(".youtube.com") || url.hostname === "youtu.be") {
-    showYouTubeImportHelp();
-    return;
-  }
-
-  elements.importButton.disabled = true;
-  elements.importButton.setAttribute("aria-label", "Importing public video");
-  elements.importStatus.textContent = "Checking the public page for an openly accessible video…";
-  elements.importButton.title = "Checking the public page for a video file…";
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 90_000);
-  try {
-    const endpoint = new URL("/api/import", window.location.origin);
-    endpoint.searchParams.set("url", url.href);
-    const response = await fetch(endpoint.href, {
-      method: "GET",
-      credentials: "same-origin",
-      signal: controller.signal,
-      headers: { Accept: "video/*,application/octet-stream,application/json" },
-    });
-    if (!response.ok) {
-      let message = "Couldn’t retrieve a video from that public page.";
-      try {
-        const data = await response.json();
-        if (data?.error) message = data.error;
-      } catch {}
-      throw new Error(message);
-    }
-    elements.importStatus.textContent = "Video found. Receiving the file…";
-    const responseType = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
-    if (!responseType?.startsWith("video/") && responseType !== "application/octet-stream") {
-      throw new Error("The page did not expose a supported downloadable video. It may require login or block public media access.");
-    }
-    const declaredLength = Number(response.headers.get("content-length"));
-    if (declaredLength > MAX_FILE_BYTES) throw new Error("This video is larger than the 500 MB limit.");
-    const reader = response.body?.getReader();
-    if (!reader) throw new Error("Your browser couldn’t read the imported video. Try uploading the original file instead.");
-    const chunks = [];
-    let received = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      received += value.byteLength;
-      if (received > MAX_FILE_BYTES) {
-        await reader.cancel();
-        throw new Error("This video is larger than the 500 MB limit.");
-      }
-      chunks.push(value);
-    }
-    if (!received) throw new Error("The public page returned an empty video.");
-    const disposition = response.headers.get("content-disposition") || "";
-    const match = disposition.match(/filename="?([^";]+)"?/i);
-    const safeName = match?.[1]?.replace(/[\\\\/:*?"<>|]/g, "_");
-    const fileName = safeName || `imported-video.${extensionForMime(responseType)}`;
-    const file = new File(chunks, fileName, { type: responseType });
-    await loadFile(file);
-    elements.urlInput.value = "";
-    elements.importStatus.textContent = "Video imported. Choose a platform and output format below.";
-  } catch (error) {
-    elements.importStatus.textContent = "";
-    if (error.name === "AbortError") {
-      showError("The page took too long to provide its video. Try another public link or upload the original file.");
-    } else {
-      showError(error.message || "Couldn’t import that public video link.");
-    }
-  } finally {
-    clearTimeout(timeout);
-    elements.importButton.disabled = false;
-    elements.importButton.setAttribute("aria-label", "Import public video link");
-    elements.importButton.title = "Import public video link";
-  }
-}
-
-
-function showYouTubeImportHelp() {
-  const panel = document.createElement("div");
-  const heading = document.createElement("strong");
-  heading.textContent = "YouTube requires an authorized export";
-  const message = document.createElement("p");
-  message.textContent = "A YouTube watch link is a webpage, not a public video-file URL. Reframe cannot extract or bypass YouTube’s protected streams. If this is your own upload, download it through YouTube Studio or request an export through Google Takeout, then choose the downloaded file above.";
-  const links = document.createElement("div");
-  links.className = "import-help-links";
-  for (const [label, href] of [
-    ["Open YouTube Studio", "https://studio.youtube.com/"],
-    ["Google Takeout", "https://takeout.google.com/"],
-    ["YouTube download instructions", "https://support.google.com/youtube/answer/56100"]
-  ]) {
-    const link = document.createElement("a");
-    link.href = href;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    link.textContent = label;
-    links.append(link);
-  }
-  panel.append(heading, message, links);
-  elements.errorMessage.replaceChildren(panel);
-  elements.errorMessage.classList.remove("hidden");
-}
-
-function isPrivateOrLocalHost(hostname) {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
-  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return true;
-  if (host === "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:")) return true;
-  const parts = host.split(".");
-  if (parts.length !== 4 || !parts.every((part) => /^\d+$/.test(part) && Number(part) <= 255)) return false;
-  const [a, b] = parts.map(Number);
-  return a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || a === 0;
-}
-
-function fileNameFromUrl(url) {
-  let name = url.pathname.split("/").pop() || "";
-  try { name = decodeURIComponent(name); } catch { /* Keep the encoded filename. */ }
-  return name && ALLOWED_EXTENSIONS.test(name) ? name : "";
-}
-
-function videoMimeFromUrl(url) {
-  const extension = (url.pathname.match(/\.([a-z0-9]+)$/i)?.[1] || "").toLowerCase();
-  return ({
-    mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime",
-    webm: "video/webm", ogv: "video/ogg", ogg: "video/ogg", mkv: "video/x-matroska",
-  })[extension] || "";
-}
-
-function extensionForMime(mime) {
-  if (mime.includes("quicktime")) return "mov";
-  if (mime.includes("webm")) return "webm";
-  if (mime.includes("ogg")) return "ogv";
-  if (mime.includes("matroska")) return "mkv";
-  return "mp4";
-}
-
 function createCanvasFrame(video, context, width, height, timestamp = video.currentTime) {
   const sourceWidth = video.videoWidth, sourceHeight = video.videoHeight;
   if (!sourceWidth || !sourceHeight) throw new Error("The source video has no readable frame dimensions.");
   const subject = interpolateSubject(state.subjectTrack, timestamp);
   const draw = (target, sx, sy, sw, sh, dx, dy, dw, dh) => target.drawImage(video, sx, sy, sw, sh, dx, dy, dw, dh);
-  if (elements.aiModeSelect.value === "advanced") drawAdvancedExpandedFrame(context, sourceWidth, sourceHeight, width, height, state.advancedBackground?.bitmap || null, draw);
-  else drawSmartFrame(context, sourceWidth, sourceHeight, width, height, subject, draw);
+  drawSmartFrame(context, sourceWidth, sourceHeight, width, height, subject, draw);
 }
 function makeCanvasFrame(video, context, width, height) {
   createCanvasFrame(video, context, width, height, video.currentTime);
@@ -785,64 +627,7 @@ function resetProcessingUI() {
 }
 
 
-async function generateAdvancedBackground(video, width, height, jobId) {
-  const sourceWidth = video.videoWidth, sourceHeight = video.videoHeight;
-  const sourceRect = getContainRect(sourceWidth, sourceHeight, width, height);
-  if (Math.abs(sourceWidth / sourceHeight - width / height) < 1e-5) return null;
-  if (typeof createImageBitmap !== "function") {
-    throw new Error("This browser cannot create the local AI scene-expansion image. Use a current desktop browser.");
-  }
-  elements.progressSection.classList.remove("hidden");
-  elements.formatSection.classList.add("hidden");
-  elements.convertButton.disabled = true;
-  elements.progressLabel.textContent = "Preparing local AI scene expansion";
-  elements.progressSubtext.textContent = "The original video stays on this device. First use downloads a 37 MB AI model.";
-  elements.progressFill.style.width = "14%";
-  const bitmap = await createImageBitmap(video);
-  if (state.cancelled || jobId !== state.jobId) { bitmap.close?.(); throw new Error("Conversion cancelled"); }
-  return await new Promise((resolve, reject) => {
-    const worker = new Worker("./outpaint-worker.js?v=1", { type: "module" });
-    state.outpaintWorker = worker;
-    let settled = false;
-    const finish = () => {
-      if (settled) return;
-      settled = true;
-      worker.terminate();
-      if (state.outpaintWorker === worker) state.outpaintWorker = null;
-      if (state.cancelOutpaint === cancelOutpaint) state.cancelOutpaint = null;
-    };
-    const cancelOutpaint = () => { finish(); reject(new Error("Conversion cancelled")); };
-    state.cancelOutpaint = cancelOutpaint;
-    worker.onmessage = (event) => {
-      const data = event.data || {};
-      if (data.type === "status") {
-        elements.progressLabel.textContent = "Expanding the scene with AI";
-        elements.progressSubtext.textContent = data.message || "Running the model locally on your device.";
-        return;
-      }
-      if (data.jobId !== jobId || jobId !== state.jobId) {
-        data.bitmap?.close?.();
-        finish();
-        reject(new Error("Conversion cancelled"));
-        return;
-      }
-      if (data.type === "complete") {
-        finish();
-        resolve({ bitmap: data.bitmap, sourceRect: data.sourceRect || sourceRect });
-      } else if (data.type === "error") {
-        finish();
-        reject(new Error(data.message));
-      }
-    };
-    worker.onerror = (event) => {
-      finish();
-      reject(new Error(event.message || "The local AI model worker stopped unexpectedly."));
-    };
-    worker.postMessage({ type: "outpaint", jobId, bitmap, targetWidth: width, targetHeight: height }, [bitmap]);
-  });
-}
-
-async function convertWithMediabunny(platform, format, width, height, jobId, advancedBackground = null) {
+async function convertWithMediabunny(platform, format, width, height, jobId) {
   elements.convertButton.disabled = true;
   elements.formatSection.classList.add("hidden");
   elements.resultSection.classList.add("hidden");
@@ -966,15 +751,12 @@ async function convertWithMediabunny(platform, format, width, height, jobId, adv
       platform: { name: platform.name },
       format: { name: format.name, ratio: format.ratio },
       outputChoice: elements.codecSelect.value,
-      framingMode: elements.aiModeSelect.value,
-      advancedBackground: advancedBackground?.bitmap || null,
-      advancedSourceRect: advancedBackground?.sourceRect || null,
+      framingMode: "standard",
       writable: state.outputWritable || null
     };
     try {
       const transfer = [];
       if (state.outputWritable) transfer.push(state.outputWritable);
-      if (message.advancedBackground) transfer.push(message.advancedBackground);
       worker.postMessage(message, transfer);
     } catch (error) {
       abortDiskOutput();
@@ -1092,7 +874,7 @@ function explainLocalConversionFailure(error) {
     return {
       title: "The local AI feature could not start",
       reasons: ["The on-device AI model or its browser runtime could not be loaded or initialized.", detail],
-      solutions: ["Check your internet connection for the first model download.", "Update Chrome or Edge and allow hardware acceleration in browser settings.", "If your device does not support WebGPU, retry with Standard AI or use a more capable computer."]
+      solutions: ["Update Chrome or Edge and allow hardware acceleration in browser settings if available.", "Try a shorter video or lower output resolution.", "Close other applications and browser tabs before retrying."]
     };
   }
   return {
@@ -1167,29 +949,15 @@ async function convertVideo({ ignoreCapacityWarning = false } = {}) {
       return;
     }
   }
-  state.advancedBackground?.bitmap?.close?.();
-  state.advancedBackground = null;
-  let advancedBackground = null;
   if (elements.codecSelect.value === "wav-audio") state.subjectTrack = [];
-  else if (elements.aiModeSelect.value === "standard") {
+  else {
     try { state.subjectTrack = await analyzeMainSubject(jobId); }
     catch { state.subjectTrack = []; }
-  } else {
-    state.subjectTrack = [];
-    try { advancedBackground = await generateAdvancedBackground(elements.sourcePreview, width, height, jobId); }
-    catch (error) {
-      if (!state.cancelled && jobId === state.jobId) {
-        abortDiskOutput();
-        showDiagnostics(explainLocalConversionFailure(error));
-        resetProcessingUI();
-      }
-      return;
-    }
   }
-  if (state.cancelled || jobId !== state.jobId) { advancedBackground?.bitmap?.close?.(); return; }
+  if (state.cancelled || jobId !== state.jobId) return;
 
   try {
-    await convertWithMediabunny(platform, format, width, height, jobId, advancedBackground);
+    await convertWithMediabunny(platform, format, width, height, jobId);
   } catch (error) {
     abortDiskOutput();
     if (!state.cancelled && jobId === state.jobId) {
@@ -1204,10 +972,6 @@ async function convertVideo({ ignoreCapacityWarning = false } = {}) {
 
 function cancelConversion() {
   state.jobId += 1;
-  state.advancedBackground?.bitmap?.close?.();
-  state.advancedBackground = null;
-  if (state.cancelOutpaint) state.cancelOutpaint();
-  else if (state.outpaintWorker) { state.outpaintWorker.terminate(); state.outpaintWorker = null; }
   state.cancelled = true;
   abortDiskOutput();
   if (state.cancelAnalysisWorker) state.cancelAnalysisWorker();
@@ -1237,7 +1001,7 @@ function resetAll() {
   elements.progressSection.classList.add("hidden");
   elements.resultSection.classList.add("hidden");
   elements.fileInput.value = "";
-  elements.urlInput.value = "";
+
   elements.convertButton.disabled = true;
 }
 
@@ -1274,10 +1038,6 @@ function setupEvents() {
     if (!file) showError("Drop a supported video file to get started.");
     else loadFile(file);
   });
-  elements.urlForm.addEventListener("submit", (event) => {
-    event.preventDefault();
-    if (elements.urlInput.value.trim()) importDirectUrl(elements.urlInput.value.trim());
-  });
   elements.platformList.addEventListener("click", (event) => {
     const button = event.target.closest("[data-platform]");
     if (!button) return;
@@ -1291,9 +1051,6 @@ function setupEvents() {
   });
   elements.codecSelect.addEventListener("change", () => {
     elements.convertButton.disabled = !state.file || !state.platform;
-  });
-  elements.aiModeSelect.addEventListener("change", () => {
-    clearError();
   });
   elements.convertButton.addEventListener("click", convertVideo);
   elements.cancelButton.addEventListener("click", cancelConversion);
