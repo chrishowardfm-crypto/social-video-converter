@@ -126,7 +126,7 @@ function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function getUploadSizeBudget(platform, durationSeconds) {
+function getUploadSizeBudget(platform, durationSeconds, width, height) {
   const maxOutputBytes = platform.maxOutputBytes;
   if (!Number.isFinite(maxOutputBytes) || !Number.isFinite(durationSeconds) || durationSeconds <= 0) {
     throw new Error("The video duration or destination size target could not be verified.");
@@ -134,7 +134,9 @@ function getUploadSizeBudget(platform, durationSeconds) {
   // Leave 28% headroom for container metadata, encoder variation and muxing overhead.
   const usableBitsPerSecond = (maxOutputBytes * 8 * 0.72) / durationSeconds;
   const audioBitrate = 96_000;
-  const videoBitrate = Math.floor(usableBitsPerSecond - audioBitrate);
+  const platformBudgetBitrate = Math.floor(usableBitsPerSecond - audioBitrate);
+  const resolutionCeiling = Math.min(20_000_000, Math.max(2_000_000, width * height * 5));
+  const videoBitrate = Math.min(platformBudgetBitrate, resolutionCeiling);
   if (videoBitrate < 250_000) {
     throw new Error("This video is too long to fit the selected destination's upload-friendly size target at a reasonable minimum video bitrate. Trim the clip or choose a shorter section.");
   }
@@ -966,7 +968,7 @@ async function convertVideo({ ignoreCapacityWarning = false } = {}) {
   let exportBudget = null;
   if (outputChoice !== "wav-audio") {
     try {
-      exportBudget = getUploadSizeBudget(platform, Number(elements.sourcePreview.duration));
+      exportBudget = getUploadSizeBudget(platform, Number(elements.sourcePreview.duration), width, height);
     } catch (error) {
       showDiagnostics({
         title: "This video needs a shorter export",
