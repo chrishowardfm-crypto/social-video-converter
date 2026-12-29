@@ -441,9 +441,7 @@ async function finishRecorder(recorder, chunks, mimeType, width, height, platfor
   elements.downloadButton.download = `${safeFilename(state.file.name)}-${platform.id}-${format.id}.${extension}`;
   elements.progressSection.classList.add("hidden");
   elements.resultSection.classList.remove("hidden");
-  elements.renderPreview.pause();
-  elements.renderPreview.removeAttribute("src");
-  elements.renderPreview.load();
+  clearRenderPreview();
   state.recorder = null;
   state.rafId = null;
 }
@@ -608,6 +606,15 @@ function safeFilename(filename) {
   return filename.replace(/\.[^.]+$/, "").replace(/[^a-z0-9_-]+/gi, "-").replace(/^-|-$/g, "").slice(0, 60) || "video";
 }
 
+function clearRenderPreview() {
+  const context = elements.renderPreview.getContext("2d");
+  context?.clearRect(0, 0, elements.renderPreview.width, elements.renderPreview.height);
+  elements.renderPreview.width = 1;
+  elements.renderPreview.height = 1;
+  elements.renderPreview.style.aspectRatio = "";
+  elements.renderPreview.classList.remove("hidden");
+}
+
 function clearOutput() {
   if (state.outputUrl) URL.revokeObjectURL(state.outputUrl);
   state.outputUrl = null;
@@ -619,9 +626,7 @@ function clearOutput() {
 function resetProcessingUI() {
   elements.progressSection.classList.add("hidden");
   elements.convertButton.disabled = !state.file || !state.platform;
-  elements.renderPreview.pause();
-  elements.renderPreview.removeAttribute("src");
-  elements.renderPreview.load();
+  clearRenderPreview();
   state.recorder = null;
   state.rafId = null;
 }
@@ -636,8 +641,15 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
   elements.progressSubtext.textContent = "Starting a background video-processing worker";
   elements.progressFill.style.width = "12%";
   elements.progressTime.textContent = "Preparing…";
+  clearRenderPreview();
 
   const audioOnly = elements.codecSelect.value === "wav-audio";
+  elements.renderPreview.classList.toggle("hidden", audioOnly);
+  if (!audioOnly) {
+    elements.renderPreview.width = width;
+    elements.renderPreview.height = height;
+    elements.renderPreview.style.aspectRatio = `${width} / ${height}`;
+  }
   if (!audioOnly && (!("VideoEncoder" in window) || !("VideoDecoder" in window) || !("OffscreenCanvas" in window))) {
     throw new Error("This browser does not provide the video decoding, H.264 encoding, and offscreen canvas features required for local MP4 export. Update your browser or use a current supported Chrome, Edge, Safari, or Firefox release.");
   }
@@ -663,8 +675,17 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
     worker.onmessage = (event) => {
       const data = event.data || {};
       if (data.jobId !== jobId || jobId !== state.jobId) {
+        data.bitmap?.close?.();
         finish();
         resolve();
+        return;
+      }
+      if (data.type === "preview-frame") {
+        const context = elements.renderPreview.getContext("2d");
+        if (context && data.bitmap && !elements.renderPreview.classList.contains("hidden")) {
+          context.drawImage(data.bitmap, 0, 0, elements.renderPreview.width, elements.renderPreview.height);
+        }
+        data.bitmap?.close?.();
         return;
       }
       if (data.type === "progress") {
