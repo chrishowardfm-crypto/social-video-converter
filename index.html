@@ -111,9 +111,21 @@
     <dialog id="privacy-dialog" class="privacy-dialog">
       <button id="close-privacy" class="dialog-close" type="button" aria-label="Close">×</button>
       <div class="eyebrow"><span class="eyebrow-line"></span>PRIVACY & LIMITS</div>
-      <h2>Your video stays yours.</h2>
-      <p>Standard AI uses on-device person tracking to keep the main subject visible while reframing your video for the selected output. It scales the source proportionately without stretching, mirrored panels, or duplicated imagery. When source and output aspect ratios differ, some cropping may be necessary to fill the frame. All framing and conversion run locally in your browser.</p>
-      <p>All video conversion happens only on your computer in background workers using Mediabunny and WebCodecs to decode, resize and encode frames locally. Reframe never uploads your video to its FFmpeg backend or switches to server-side conversion. Before starting, the app checks that your browser has the required local processing APIs and that the selected video encoder supports the chosen output size. It also uses approximate device-memory and processor hints to warn about clearly demanding workloads; these hints cannot guarantee performance, which still depends on the computer, browser, video and selected settings. If the computer cannot complete the job, you will be asked to use a more powerful computer or reduce the video demands. For source videos of 40 MB or more, supported browsers offer a save-location prompt and stream the MP4 directly to disk to reduce memory use. Smaller exports and browsers without direct file saving use browser memory. Hardware acceleration is requested when available. Speed depends on your device, browser, source codec, video length and output resolution. Keep this tab open until the download is ready.</p>
+      <h2>Your videos stay private.</h2>
+      <h3>Smarter video framing</h3>
+      <p>Smart Frame helps keep the main subject in view and adapts the video to your chosen format. It is designed to produce balanced, professional-looking results while preserving the original proportions of your footage.</p>
+      <h3>Designed for quality</h3>
+      <p>Videos are resized proportionately, never stretched. Depending on the selected format, the original footage may be fitted within the frame or intelligently cropped to suit the new dimensions.</p>
+      <h3>A few things to know</h3>
+      <ul>
+        <li>Supports video files up to <strong>500 MB</strong>.</li>
+        <li>Output video is limited to <strong>30 frames per second</strong>.</li>
+        <li>Your browser and device must support the selected format and settings.</li>
+        <li>Processing speed depends on your device, video size and format.</li>
+        <li>Larger videos may take longer and require more available memory.</li>
+        <li>Always keep the browser tab open until your conversion is complete.</li>
+      </ul>
+      <p><strong>For the best experience:</strong> Use an up-to-date browser and allow the conversion to finish before closing or refreshing the page.</p>
       <button id="privacy-done" class="convert-button dialog-done" type="button">Got it</button>
     </dialog>
   </body>
