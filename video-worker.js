@@ -122,7 +122,7 @@ self.onmessage = async (event) => {
       self.postMessage({
         type: "complete", jobId, buffer,
         width, height, ratio: format.ratio, platform: platform.name,
-        format: format.name, filename: file.name, mimeType: selectedOutput.mimeType,
+        format: format.name, filename: file.name, mimeType: selectedOutput.mimeType, framingMode,
         extension: selectedOutput.extension, label: selectedOutput.label, audioOnly: !!selectedOutput.audioOnly
       }, [buffer]);
     }
