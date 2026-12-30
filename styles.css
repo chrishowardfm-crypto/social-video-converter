@@ -165,7 +165,7 @@ footer { max-width: 1160px; min-height: 69px; margin: auto; padding: 12px 32px; 
   .intro { padding: 16px 5px 21px; }
   h1 { font-size: 42px; letter-spacing: -2px; }
   .intro > p { font-size: 12px; max-width: 400px; }
-  .trust-row { gap: 11px; font-size: 9px; flex-wrap: wrap; }
+  .trust-row { gap: 11px; font-size: 10px; flex-wrap: wrap; }
   .trust-row svg { width: 12px; height: 12px; }
   .workspace { padding: 22px 17px 23px; border-radius: 13px; }
   .source-grid { margin-left: 0; grid-template-columns: 1fr; }
@@ -173,18 +173,18 @@ footer { max-width: 1160px; min-height: 69px; margin: auto; padding: 12px 32px; 
   .video-details, .divider, .platform-list, .format-section, .progress-section, .result-section, .error-message { margin-left: 0; }
   .divider { margin-top: 20px; margin-bottom: 20px; }
   .platform-list { gap: 6px; }
-  .platform-card { min-height: 69px; font-size: 9px; gap: 5px; }
+  .platform-card { min-height: 69px; font-size: 10px; gap: 5px; }
   .platform-icon { width: 22px; height: 22px; }
   .format-section { margin-top: 20px; }
   .format-list { gap: 6px; }
   .format-card { padding: 7px; gap: 7px; }
   .format-copy strong { font-size: 9px; }
-  .format-copy small { font-size: 8px; }
+  .format-copy small { font-size: 9px; }
   .ratio-icon { width: 20px; }
   .how-it-works { padding: 23px 5px 0; gap: 10px; }
   .how-item { grid-template-columns: 1fr; }
   .how-number { grid-row: auto; margin-bottom: 7px; }
-  .how-item p { grid-column: 1; font-size: 9px; }
+  .how-item p { grid-column: 1; font-size: 10px; }
   footer { padding: 13px 17px; gap: 12px; }
   footer > span { display: none; }
   .footer-link { margin-left: auto; }
@@ -193,7 +193,7 @@ footer { max-width: 1160px; min-height: 69px; margin: auto; padding: 12px 32px; 
   .topbar-note { font-size: 0; gap: 0; }
   .privacy-dot { width: 8px; height: 8px; }
   h1 { font-size: 37px; }
-  .platform-card { font-size: 8px; }
+  .platform-card { font-size: 9px; }
   .result-meta > div { padding: 8px 7px; }
   .result-meta strong { font-size: 10px; }
 }
@@ -241,7 +241,7 @@ footer { max-width: 1160px; min-height: 69px; margin: auto; padding: 12px 32px; 
   .site-footer .footer-link { margin-left: auto; }
 }
 @media (max-width: 420px) {
-  .share-button { padding: 0 8px; font-size: 9px; }
+  .share-button { padding: 0 8px; font-size: 10px; }
   .share-primary, .share-more-list { gap: 5px; }
   .share-controls { gap: 5px; }
 }
