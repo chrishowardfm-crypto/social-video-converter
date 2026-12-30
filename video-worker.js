@@ -1,6 +1,6 @@
 import * as mediaModule from "https://esm.sh/mediabunny@1.66.8";
 import { drawSmartFrame, interpolateSubject } from "./smart-frame-engine.js?v=8";
-import { drawAdvancedExpandedFrame } from "./local-outpaint.js?v=1";
+import { drawOriginalFitFrame } from "./output-framing.js?v=1";
 
 let activeJob = null;
 let activeConversion = null;
@@ -36,9 +36,7 @@ self.onmessage = async (event) => {
       "mp4-avc": { format: new media.Mp4OutputFormat(), codec: "avc", extension: "mp4", mimeType: "video/mp4", label: "MP4 · H.264" },
       "mov-avc": { format: new media.MovOutputFormat(), codec: "avc", extension: "mov", mimeType: "video/quicktime", label: "MOV · H.264" },
       "webm-vp9": { format: new media.WebMOutputFormat(), codec: "vp9", extension: "webm", mimeType: "video/webm", label: "WebM · VP9" },
-      "webm-av1": { format: new media.WebMOutputFormat(), codec: "av1", extension: "webm", mimeType: "video/webm", label: "WebM · AV1" },
       "mkv-vp9": { format: new media.MkvOutputFormat(), codec: "vp9", extension: "mkv", mimeType: "video/x-matroska", label: "MKV · VP9" },
-      "mkv-av1": { format: new media.MkvOutputFormat(), codec: "av1", extension: "mkv", mimeType: "video/x-matroska", label: "MKV · AV1" },
       "wav-audio": { format: new media.WavOutputFormat(), codec: null, extension: "wav", mimeType: "audio/wav", label: "WAV · PCM audio", audioOnly: true }
     };
     const selectedOutput = outputDefinitions[outputChoice];
@@ -57,8 +55,8 @@ self.onmessage = async (event) => {
       const sourceHeight = sample.displayHeight;
       const subject = interpolateSubject(subjectTrack || [], sample.timestamp);
       const draw = (target, sx, sy, sw, sh, dx, dy, dw, dh) => sample.draw(target, sx, sy, sw, sh, dx, dy, dw, dh);
-      if (framingMode === "advanced") {
-        drawAdvancedExpandedFrame(context, sourceWidth, sourceHeight, width, height, advancedBackground, draw);
+      if (framingMode === "original-fit") {
+        drawOriginalFitFrame(context, sourceWidth, sourceHeight, width, height, draw);
       } else {
         drawSmartFrame(context, sourceWidth, sourceHeight, width, height, subject, draw);
       }
