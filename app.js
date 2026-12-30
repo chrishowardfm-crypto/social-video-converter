@@ -654,7 +654,7 @@ async function convertWithMediabunny(platform, format, width, height, jobId, fra
   }
 
   return await new Promise((resolve, reject) => {
-    const worker = new Worker("./video-worker.js?v=18", { type: "module" });
+    const worker = new Worker("./video-worker.js?v=19", { type: "module" });
     state.worker = worker;
 
     let settled = false;
@@ -726,7 +726,7 @@ async function convertWithMediabunny(platform, format, width, height, jobId, fra
           elements.resultSize.textContent = formatBytes(blob.size || data.size);
           elements.resultDimensions.textContent = data.audioOnly ? "Audio only" : data.width + " × " + data.height + " · " + data.ratio;
           elements.resultFormat.textContent = data.label || "MP4 · H.264";
-          elements.resultSummary.textContent = data.platform + " · " + data.format;
+          elements.resultSummary.textContent = data.platform + " · " + data.format + (data.framingMode === "original-fit" ? " · Original video + black background" : " · Smart Frame");
           elements.downloadButton.href = state.outputUrl;
           elements.downloadButton.download = safeFilename(data.filename) + "-" + platform.id + "-" + format.id + "." + (data.extension || "mp4");
           elements.downloadButton.textContent = data.audioOnly ? "Download audio" : "Download video";
