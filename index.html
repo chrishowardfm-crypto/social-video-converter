@@ -7,8 +7,8 @@
     <meta name="description" content="Resize videos for social platforms with intelligent, private browser processing." />
     <title>reframe — social video, made simple</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="./styles.css?v=8" />
-    <script type="module" src="./app.js?v=31"></script>
+    <link rel="stylesheet" href="./styles.css?v=9" />
+    <script type="module" src="./app.js?v=32"></script>
   </head>
   <body>
     <header class="topbar">
@@ -66,6 +66,7 @@
           <div class="options-row options-row-three">
             <label class="option-field"><span>Resolution</span><select id="resolution-select" aria-label="Output resolution"></select></label>
             <label class="option-field"><span>Output</span><select id="codec-select" aria-label="Output format"></select></label>
+            <label class="option-field"><span>Framing</span><select id="framing-mode-select" aria-label="Video framing"><option value="smart-frame" selected>Smart Frame · default</option><option value="original-fit">Original video · black background</option></select></label>
           </div>
           <button id="convert-button" class="convert-button" type="button" disabled>
             <span>Make my video</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>

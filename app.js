@@ -44,6 +44,7 @@ const elements = {
   formatList: $("#format-list"),
   resolutionSelect: $("#resolution-select"),
   codecSelect: $("#codec-select"),
+  framingModeSelect: $("#framing-mode-select"),
   convertButton: $("#convert-button"),
   progressSection: $("#progress-section"),
   progressLabel: $("#progress-label"),
@@ -192,9 +193,7 @@ function setCodecOptions() {
     '<option value="mp4-avc">MP4 · H.264</option>',
     '<option value="mov-avc">MOV · H.264</option>',
     '<option value="webm-vp9">WebM · VP9</option>',
-    '<option value="webm-av1">WebM · AV1 (if supported)</option>',
     '<option value="mkv-vp9">MKV · VP9</option>',
-    '<option value="mkv-av1">MKV · AV1 (if supported)</option>',
     '<option value="wav-audio">WAV · audio extraction</option>'
   ].join("");
   elements.convertButton.disabled = !state.file || !state.platform;
@@ -632,7 +631,7 @@ function resetProcessingUI() {
 }
 
 
-async function convertWithMediabunny(platform, format, width, height, jobId) {
+async function convertWithMediabunny(platform, format, width, height, jobId, framingMode) {
   elements.convertButton.disabled = true;
   elements.formatSection.classList.add("hidden");
   elements.resultSection.classList.add("hidden");
@@ -655,7 +654,7 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
   }
 
   return await new Promise((resolve, reject) => {
-    const worker = new Worker("./video-worker.js?v=18", { type: "module" });
+    const worker = new Worker("./video-worker.js?v=19", { type: "module" });
     state.worker = worker;
 
     let settled = false;
@@ -727,7 +726,7 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
           elements.resultSize.textContent = formatBytes(blob.size || data.size);
           elements.resultDimensions.textContent = data.audioOnly ? "Audio only" : data.width + " × " + data.height + " · " + data.ratio;
           elements.resultFormat.textContent = data.label || "MP4 · H.264";
-          elements.resultSummary.textContent = data.platform + " · " + data.format;
+          elements.resultSummary.textContent = data.platform + " · " + data.format + (data.framingMode === "original-fit" ? " · Original video + black background" : " · Smart Frame");
           elements.downloadButton.href = state.outputUrl;
           elements.downloadButton.download = safeFilename(data.filename) + "-" + platform.id + "-" + format.id + "." + (data.extension || "mp4");
           elements.downloadButton.textContent = data.audioOnly ? "Download audio" : "Download video";
@@ -772,7 +771,7 @@ async function convertWithMediabunny(platform, format, width, height, jobId) {
       platform: { name: platform.name },
       format: { name: format.name, ratio: format.ratio },
       outputChoice: elements.codecSelect.value,
-      framingMode: "standard",
+      framingMode,
       writable: state.outputWritable || null
     };
     try {
@@ -843,8 +842,6 @@ async function getBrowserCapabilityIssue(outputChoice, width, height) {
     "mov-avc": "avc1.640033",
     "webm-vp9": "vp09.00.51.08",
     "mkv-vp9": "vp09.00.51.08",
-    "webm-av1": "av01.0.12M.08",
-    "mkv-av1": "av01.0.12M.08"
   };
   const codec = codecByOutput[outputChoice];
   if (!codec) return { reasons: ["The selected output format is not recognized."], solutions: ["Choose MP4 · H.264, MOV · H.264, WebM · VP9, or another listed supported format."] };
@@ -970,7 +967,8 @@ async function convertVideo({ ignoreCapacityWarning = false } = {}) {
       return;
     }
   }
-  if (elements.codecSelect.value === "wav-audio") state.subjectTrack = [];
+  const framingMode = elements.framingModeSelect.value || "smart-frame";
+  if (elements.codecSelect.value === "wav-audio" || framingMode === "original-fit") state.subjectTrack = [];
   else {
     try { state.subjectTrack = await analyzeMainSubject(jobId); }
     catch { state.subjectTrack = []; }
@@ -978,7 +976,7 @@ async function convertVideo({ ignoreCapacityWarning = false } = {}) {
   if (state.cancelled || jobId !== state.jobId) return;
 
   try {
-    await convertWithMediabunny(platform, format, width, height, jobId);
+    await convertWithMediabunny(platform, format, width, height, jobId, framingMode);
   } catch (error) {
     abortDiskOutput();
     if (!state.cancelled && jobId === state.jobId) {
@@ -1069,6 +1067,9 @@ function setupEvents() {
     if (!button) return;
     state.format = button.dataset.format;
     renderFormats();
+  });
+  elements.framingModeSelect.addEventListener("change", () => {
+    elements.convertButton.disabled = !state.file || !state.platform;
   });
   elements.codecSelect.addEventListener("change", () => {
     elements.convertButton.disabled = !state.file || !state.platform;
