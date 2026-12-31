@@ -7,7 +7,7 @@ test("original-fit preserves the full source frame and centers it on a softened 
   const context = { fillStyle: "", fillRect: (...args) => calls.push(["fillRect", ...args]) };
   const draw = (...args) => calls.push(["draw", ...args]);
   const result = drawOriginalFitFrame(context, 1920, 1080, 1080, 1920, draw);
-  assert.equal(context.fillStyle, "#17171f");
+  assert.equal(context.fillStyle, "#202028");
   assert.deepEqual(calls[0], ["fillRect", 0, 0, 1080, 1920]);
   assert.deepEqual(calls[1], ["draw", 0, 0, 1920, 1080, 0, 656.25, 1080, 607.5]);
   assert.deepEqual(result, { x: 0, y: 656.25, width: 1080, height: 607.5 });
@@ -17,7 +17,7 @@ test("original-fit uses the full destination when source and target aspect ratio
   let drawn;
   const context = { fillStyle: "", fillRect() {} };
   const result = drawOriginalFitFrame(context, 1080, 1920, 1080, 1920, (...args) => { drawn = args; });
-  assert.equal(context.fillStyle, "#17171f");
+  assert.equal(context.fillStyle, "#202028");
   assert.deepEqual(drawn, [0, 0, 1080, 1920, 0, 0, 1080, 1920]);
   assert.deepEqual(result, { x: 0, y: 0, width: 1080, height: 1920 });
 });
