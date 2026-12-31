@@ -9,7 +9,7 @@ export function drawOriginalFitFrame(context, sourceWidth, sourceHeight, targetW
   const drawHeight = sourceHeight * scale;
   const x = (targetWidth - drawWidth) / 2;
   const y = (targetHeight - drawHeight) / 2;
-  context.fillStyle = "#17171f";
+  context.fillStyle = "#202028";
   context.fillRect(0, 0, targetWidth, targetHeight);
   draw(context, 0, 0, sourceWidth, sourceHeight, x, y, drawWidth, drawHeight);
   return { x, y, width: drawWidth, height: drawHeight };
