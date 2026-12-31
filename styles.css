@@ -102,7 +102,7 @@ h1 span { color: var(--purple); }
 .framing-note { margin-top: 12px; display: flex; gap: 8px; align-items: flex-start; padding: 9px 10px; border-radius: 8px; background: #f9f8ff; color: #75748a; font-size: 12px; line-height: 1.45; }
 .framing-note strong { color: #504b74; }
 .sparkle { color: var(--purple); font-size: 13px; margin-top: -1px; }
-.convert-button { margin-top: 15px; width: 100%; height: 44px; border: 0; border-radius: 8px; background: var(--purple); color: white; display: flex; align-items: center; justify-content: center; gap: 9px; font-size: 12px; font-weight: 700; box-shadow: 0 5px 12px rgba(109, 92, 232, .17); transition: background .2s, transform .2s; }
+.convert-button { margin-top: 15px; width: 100%; height: 44px; border: 0; border-radius: 8px; background: var(--purple); color: white; display: flex; align-items: center; justify-content: center; gap: 9px; font-size: 13px; font-weight: 700; box-shadow: 0 5px 12px rgba(109, 92, 232, .17); transition: background .2s, transform .2s; }
 .convert-button:hover:not(:disabled) { background: var(--purple-dark); transform: translateY(-1px); }
 .convert-button:disabled { background: #c4bfdc; box-shadow: none; cursor: not-allowed; }
 .convert-button svg, .download-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -129,9 +129,9 @@ h1 span { color: var(--purple); }
 .result-meta span { color: #9797a7; letter-spacing: .6px; font-size: 8px; font-weight: 700; }
 .result-meta strong { font-size: 11px; }
 .result-actions { display: flex; gap: 9px; margin-top: 12px; }
-.download-button { height: 40px; flex: 1; border-radius: 8px; background: var(--purple); color: white; display: flex; justify-content: center; align-items: center; gap: 7px; text-decoration: none; font-size: 11px; font-weight: 700; }
+.download-button { height: 40px; flex: 1; border-radius: 8px; background: var(--purple); color: white; display: flex; justify-content: center; align-items: center; gap: 7px; text-decoration: none; font-size: 12px; font-weight: 700; }
 .download-button:hover { background: var(--purple-dark); }
-.again-button { border: 1px solid #e6e5ed; border-radius: 8px; color: #656579; padding: 0 14px; }
+.again-button { border: 1px solid #e6e5ed; border-radius: 8px; color: #656579; padding: 0 14px; font-weight: 700; }
 .error-message { margin: 14px 0 0 39px; padding: 13px 15px; border: 1px solid #f0c9c3; border-radius: 9px; background: #fff9f7; color: #754239; font-size: 11px; line-height: 1.5; }
 .error-message > div > strong { display: block; color: #8d3328; font-size: 12px; margin-bottom: 7px; }
 .error-message p { margin: 9px 0 4px; color: #70453f; font-weight: 700; }
@@ -147,7 +147,7 @@ h1 span { color: var(--purple); }
 footer { max-width: 1160px; min-height: 69px; margin: auto; padding: 12px 32px; border-top: 1px solid #ececf2; display: flex; align-items: center; justify-content: space-between; color: #9999a8; font-size: 10px; }
 .footer-brand { font-size: 14px; }
 .footer-brand .brand-mark { width: 19px; height: 19px; border-radius: 6px; }
-.footer-link { border: 0; background: none; color: #747488; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+.footer-link { border: 0; background: none; color: #747488; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
 .privacy-dialog { max-width: 500px; width: calc(100% - 32px); padding: 28px; border: 1px solid var(--line); border-radius: 15px; box-shadow: 0 20px 70px #25213b30; }
 .privacy-dialog::backdrop { background: #17162b66; backdrop-filter: blur(3px); }
 .privacy-dialog .eyebrow { justify-content: flex-start; }
