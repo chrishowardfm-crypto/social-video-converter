@@ -45,7 +45,7 @@ h1 span { color: var(--purple); }
 .step-heading p { margin: 0; color: var(--muted); font-size: 13px; }
 .source-grid { display: grid; grid-template-columns: 1.13fr .87fr; gap: 14px; margin: 19px 0 0 39px; }
 .ad-slot { min-height: 190px; width: 100%; }
-.drop-zone { border: 1px dashed #cbc9df; min-height: 202px; border-radius: 12px; background: linear-gradient(130deg, #fcfbff 0%, #f8f7ff 100%); display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; transition: border-color .2s, background .2s, transform .2s; outline: none; }
+.drop-zone { border: 1px dashed #cbc9df; min-height: 212px; border-radius: 12px; background: linear-gradient(130deg, #fcfbff 0%, #f8f7ff 100%); display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; transition: border-color .2s, background .2s, transform .2s; outline: none; }
 .drop-zone:hover, .drop-zone:focus-visible, .drop-zone.dragging { border-color: var(--purple); background: #f5f3ff; }
 .drop-zone.dragging { transform: scale(1.01); }
 .upload-icon { width: 42px; height: 42px; display: grid; place-items: center; color: var(--purple); background: #eeebff; border-radius: 13px; margin-bottom: 11px; }
@@ -169,7 +169,7 @@ footer { max-width: 1160px; min-height: 69px; margin: auto; padding: 12px 32px; 
   .trust-row svg { width: 12px; height: 12px; }
   .workspace { padding: 22px 17px 23px; border-radius: 13px; }
   .source-grid { margin-left: 0; grid-template-columns: 1fr; }
-  .drop-zone { min-height: 228px; }
+  .drop-zone { min-height: 238px; }
   .video-details, .divider, .platform-list, .format-section, .progress-section, .result-section, .error-message { margin-left: 0; }
   .divider { margin-top: 20px; margin-bottom: 20px; }
   .platform-list { gap: 6px; }
