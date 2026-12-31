@@ -74,7 +74,7 @@ h1 span { color: var(--purple); }
 .platform-icon.youtube { background: #f13434; }
 .platform-icon.instagram { background: linear-gradient(140deg, #8055d7, #e84d72 60%, #f7a43a); }
 .platform-icon.tiktok { background: #15151b; }
-.platform-icon.snapchat { background: #f6e928; color: #171717; }
+.platform-icon.x { background: #111; color: #fff; font-size: 15px; }
 .platform-icon.facebook { background: #1877e9; }
 .format-section { margin: 22px 0 0 39px; }
 .format-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
