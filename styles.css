@@ -147,7 +147,7 @@ h1 span { color: var(--purple); }
 footer { max-width: 1160px; min-height: 69px; margin: auto; padding: 12px 32px; border-top: 1px solid #ececf2; display: flex; align-items: center; justify-content: space-between; color: #9999a8; font-size: 10px; }
 .footer-brand { font-size: 14px; }
 .footer-brand .brand-mark { width: 19px; height: 19px; border-radius: 6px; }
-.footer-link { border: 0; background: none; color: #747488; font-size: 11px; text-decoration: underline; text-underline-offset: 3px; }
+.footer-link { border: 0; background: none; color: #747488; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
 .privacy-dialog { max-width: 500px; width: calc(100% - 32px); padding: 28px; border: 1px solid var(--line); border-radius: 15px; box-shadow: 0 20px 70px #25213b30; }
 .privacy-dialog::backdrop { background: #17162b66; backdrop-filter: blur(3px); }
 .privacy-dialog .eyebrow { justify-content: flex-start; }
@@ -216,7 +216,7 @@ footer { max-width: 1160px; min-height: 69px; margin: auto; padding: 12px 32px; 
 /* Compact footer sharing controls */
 .site-footer { gap: 20px; }
 .share-section { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 7px; }
-.share-heading { color: #77788c; font-size: 11px; font-weight: 700; }
+.share-heading { color: #77788c; font-size: 12px; font-weight: 700; }
 .share-controls { display: flex; align-items: center; justify-content: center; gap: 7px; flex-wrap: wrap; }
 .share-primary, .share-more-list { display: flex; align-items: center; justify-content: center; gap: 7px; flex-wrap: wrap; }
 .share-button { min-height: 34px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid #e8e8ef; border-radius: 8px; background: #fff; color: #4b4b60; font-size: 11px; font-weight: 650; white-space: nowrap; transition: border-color .15s, transform .15s, background .15s; }
