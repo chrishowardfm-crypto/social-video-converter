@@ -45,15 +45,15 @@ h1 span { color: var(--purple); }
 .step-heading p { margin: 0; color: var(--muted); font-size: 13px; }
 .source-grid { display: grid; grid-template-columns: 1.13fr .87fr; gap: 14px; margin: 19px 0 0 39px; }
 .ad-slot { min-height: 190px; width: 100%; }
-.drop-zone { border: 1px dashed #cbc9df; min-height: 190px; border-radius: 12px; background: linear-gradient(130deg, #fcfbff 0%, #f8f7ff 100%); display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; transition: border-color .2s, background .2s, transform .2s; outline: none; }
+.drop-zone { border: 1px dashed #cbc9df; min-height: 202px; border-radius: 12px; background: linear-gradient(130deg, #fcfbff 0%, #f8f7ff 100%); display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; transition: border-color .2s, background .2s, transform .2s; outline: none; }
 .drop-zone:hover, .drop-zone:focus-visible, .drop-zone.dragging { border-color: var(--purple); background: #f5f3ff; }
 .drop-zone.dragging { transform: scale(1.01); }
 .upload-icon { width: 42px; height: 42px; display: grid; place-items: center; color: var(--purple); background: #eeebff; border-radius: 13px; margin-bottom: 11px; }
 .upload-icon svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.drop-title { font-size: 14px; font-weight: 700; }
-.drop-subtitle { margin-top: 4px; color: var(--muted); font-size: 13px; }
+.drop-title { font-size: 15px; font-weight: 700; }
+.drop-subtitle { margin-top: 4px; color: var(--muted); font-size: 14px; }
 .text-button { border: 0; background: none; padding: 0; color: var(--purple); font-weight: 700; }
-.drop-meta { margin-top: 16px; color: #9898a9; font-size: 11px; }
+.drop-meta { margin-top: 16px; color: #9898a9; font-size: 12px; }
 .drop-meta span { margin: 0 4px; }
 .video-details { min-height: 57px; display: flex; align-items: center; gap: 11px; border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; margin: 12px 0 0 39px; }
 .source-thumb { width: 55px; height: 39px; background: #222; position: relative; border-radius: 5px; overflow: hidden; }
@@ -169,7 +169,7 @@ footer { max-width: 1160px; min-height: 69px; margin: auto; padding: 12px 32px; 
   .trust-row svg { width: 12px; height: 12px; }
   .workspace { padding: 22px 17px 23px; border-radius: 13px; }
   .source-grid { margin-left: 0; grid-template-columns: 1fr; }
-  .drop-zone { min-height: 220px; }
+  .drop-zone { min-height: 228px; }
   .video-details, .divider, .platform-list, .format-section, .progress-section, .result-section, .error-message { margin-left: 0; }
   .divider { margin-top: 20px; margin-bottom: 20px; }
   .platform-list { gap: 6px; }
