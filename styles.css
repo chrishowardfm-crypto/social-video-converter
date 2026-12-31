@@ -40,7 +40,7 @@ h1 span { color: var(--purple); }
 .trust-row svg { width: 14px; height: 14px; fill: none; stroke: var(--green); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .workspace { background: var(--paper); border: 1px solid #ececf3; border-radius: 17px; box-shadow: 0 16px 48px rgba(41, 38, 91, .055); padding: 30px 34px 32px; }
 .step-heading { display: flex; align-items: flex-start; gap: 12px; }
-.step-number { width: 27px; height: 27px; flex: 0 0 27px; display: grid; place-items: center; background: var(--lavender); border-radius: 8px; color: var(--purple); font-size: 11px; font-weight: 700; }
+.step-number { width: 27px; height: 27px; flex: 0 0 27px; display: grid; place-items: center; background: var(--lavender); border-radius: 8px; color: var(--purple); font-size: 12px; font-weight: 700; }
 .step-heading h2 { margin: 1px 0 3px; font: 700 16px Inter, ui-sans-serif, system-ui, sans-serif; letter-spacing: -.3px; }
 .step-heading p { margin: 0; color: var(--muted); font-size: 13px; }
 .source-grid { display: grid; grid-template-columns: 1.13fr .87fr; gap: 14px; margin: 19px 0 0 39px; }
